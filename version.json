@@ -2,12 +2,12 @@
   "version": "5.34.0",
   "versionCode": 5034000,
   "apk": "https://chandansharamcs.github.io/To-do_app/tasksh.apk",
-  "apkBytes": 3564594,
-  "apkSha256": "3d8b32e78d9fc3e1c826f787e4e21a61423dbd9f7b76b5c6e6344574d6c6dea0",
+  "apkBytes": 3563221,
+  "apkSha256": "31179f5f2f87a9176dce1af44d3e7efcfc29ace49669a1feabbed6868782473e",
   "bundleUrl": "https://chandansharamcs.github.io/To-do_app/bundle.js",
   "bundleVersion": "5.34.0",
-  "bundleBytes": 1149603,
-  "bundleSha256": "7d33a821c1184ada787f93093f9fff8be65cd31be9c6999463daf36b27f52dbd",
+  "bundleBytes": 1143744,
+  "bundleSha256": "714c37f9097365fabe3d8cc9f9460bca5bdff48f08cbb7faf844ecb18bb3c644",
   "releases": "https://github.com/Chandansharamcs/To-do_app/releases/latest",
   "builtAt": "2026-11-29"
 }
