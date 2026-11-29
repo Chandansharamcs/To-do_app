@@ -24,6 +24,7 @@ later the *why* is the only part that still matters.
 
 | Ver | Date | Headline |
 |---|---|---|
+| **`v87`** | 2026-10-20 | notifications that cannot lie: the right icon, the right routine, and a shade that empties |
 | **`v86`** | 2026-10-20 | an update log in settings, because "did that update land" should not be a guess |
 | **`v85`** | 2026-10-20 | a glass dock, a widget that reads the clock, and the bell that rang for a routine he never had |
 | **`v84`** | 2026-10-20 | the cloud keeps the seven days, storage says its ceiling, and the widget is one frosted pane |
@@ -1531,6 +1532,44 @@ a successful completion.
 ---
 
 ## Changelog
+
+**2026-10-20 — `tasksh-v87`**
+
+His shade showed two routines he does not have, wearing the colourful launcher
+icon, at 6:15pm. Four separate faults, all in the notification path.
+
+- **The routine alarms had no `smallIcon` at all.** `scheduleNight` set it;
+  `scheduleAll` and `scheduleRoutine` never did. Without it Android falls back
+  to the app's launcher icon -- the black square with the colourful tick in his
+  screenshot. There is now ONE function that builds a routine alarm, and it
+  sets the tick.
+
+- **A notification keeps the icon it was born with.** So even after the tick
+  shipped, every card delivered by an older build still wore the old icon.
+  Cancelling pending alarms cannot touch delivered ones. `clearRoutineAlarms`
+  now empties the shade as well as the queue, and the app clears the whole tray
+  once per version on first launch.
+
+- **Nothing re-ran the sweep.** `nativeShell()` is null on the first render --
+  the bridge is injected after the WebView loads -- so the effect returned
+  early, and because it only depended on the routine list, it never tried
+  again. On a phone where the list did not change, a deleted routine could ring
+  for days. Scheduling is now a RECONCILIATION: it waits for the bridge, runs
+  on boot, on resume, and after edits, and is idempotent.
+
+- **The body said "routine".** It now says the time and the length --
+  `9:30 PM · 10 min` -- because that is the thing you want to know when it fires.
+
+New suite `notif.test.mjs` runs the real bridge against a fake plugin and
+asserts the state the phone is left holding: the dead routine's alarm is gone,
+its delivered card is gone, the night check survives, exactly one alarm per
+live routine exists, each carries the tick, and no body is the word "routine".
+Eight checks, and they test behaviour rather than source text.
+
+Tests: **27 suites / 903 unit** (`widget` 55 -> 61, `notif` 8 new), browser
+**230**.
+
+---
 
 **2026-10-20 — `tasksh-v86`**
 

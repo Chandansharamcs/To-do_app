@@ -245,13 +245,51 @@ async function notifyPermission() {
   } catch (e) { return { granted: false, error: String(e && e.message || e) }; }
 }
 
+/** v87: ONE place that builds a routine alarm, and it is the only place.
+ *
+ *  Two faults came from having this inline in two spots:
+ *
+ *   1. `smallIcon` was missing from the routine alarms entirely (`scheduleAll`
+ *      and `scheduleRoutine`), so Android drew the notification with the app's
+ *      own launcher icon -- the colourful tick in a black square he saw. The
+ *      night check had the field; the routines never did.
+ *   2. the body was the literal string "routine", which says nothing at a
+ *      glance. It now carries the detail a person actually wants at the moment
+ *      it fires: the time, the length, and the next thing after it.
+ */
+function routineNotification(r, id) {
+  const [h, m] = String((r && r.time) || "07:00").split(":").map((x) => parseInt(x, 10) || 0);
+  const dur = Math.max(0, Number(r && r.duration) || 0);
+  const body = [to12hClient(h, m), dur > 0 ? `${dur} min` : ""].filter(Boolean).join("  ·  ");
+  return {
+    id,
+    title: String((r && r.label) || "routine").slice(0, 60),
+    body: body || "routine",
+    smallIcon: "ic_stat_icon",
+    // a routine is a nudge, not an alarm clock: silent keeps it out of the
+    // way of an actual alarm, and it still appears in the tray
+    silent: true,
+    schedule: { on: { hour: h, minute: m }, allowWhileIdle: true, repeats: true },
+  };
+}
+
+/** "18:00" -> "6:00 PM" on the bridge side. app.jsx has the same function, but
+ *  the bridge is bundled separately and must not import from it. */
+function to12hClient(h, m) {
+  if (isNaN(h)) return "";
+  const ampm = h >= 12 ? "PM" : "AM";
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${hh}:${String(m || 0).padStart(2, "0")} ${ampm}`;
+}
+
 /** v83: schedules every routine natively and returns what the OS actually has
  *  pending -- which is the only proof a notification will fire. */
 async function scheduleAll(list) {
   const out = { ok: 0, failed: 0, pending: [] };
   for (const r of Array.isArray(list) ? list : []) {
     if (!r || !r.time) continue;
-    const res = await scheduleRoutine(String(r.label || "routine").slice(0, 60), r.time, Math.abs(Number(r.id) || 0) % 2147483647 || 1);
+    const id = Math.abs(Number(r.id) || 0) % 2147483647 || 1;
+    const res = await scheduleRoutine(r, id);
     if (res && res.ok) out.ok++; else out.failed++;
   }
   try {
@@ -271,16 +309,49 @@ async function scheduleAll(list) {
  *  OS still knows them, so it is asked what it holds.
  */
 async function clearRoutineAlarms() {
+  let cleared = 0, tray = 0, error;
   try {
+    // (a) what is waiting to fire
     const p = await LocalNotifications.getPending();
     const all = ((p && p.notifications) || []).map((n) => n.id);
     const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091);
     if (kills.length) {
       await LocalNotifications.cancel({ notifications: kills.map((id) => ({ id })) });
+      cleared = kills.length;
     }
-    return { cleared: kills.length };
   } catch (e) {
-    return { cleared: 0, error: String((e && e.message) || e) };
+    error = String((e && e.message) || e);
+  }
+  try {
+    // (b) v87: what has ALREADY fired and is sitting in the shade.
+    //
+    // v85 only cancelled pending alarms, so a notification delivered by an
+    // older build stayed on screen forever -- carrying that build's icon (the
+    // colourful launcher icon) and a label from a routine that no longer
+    // exists. Clearing the tray is the other half of "cancel".
+    const delivered = await LocalNotifications.getDeliveredNotifications();
+    const keep = new Set([NIGHT_ID, 9091]);
+    const stale = ((delivered && delivered.notifications) || [])
+      .filter((n) => !keep.has(n.id))
+      .map((n) => ({ id: n.id }));
+    if (stale.length) {
+      await LocalNotifications.removeDeliveredNotifications({ notifications: stale });
+      tray = stale.length;
+    }
+  } catch (e) {
+    if (!error) error = String((e && e.message) || e);
+  }
+  return { cleared, tray, ...(error ? { error } : {}) };
+}
+
+/** v87: clears the whole tray. Used once on upgrade, so a notification born
+ *  under an older icon cannot outlive the build that drew it. */
+async function clearTray() {
+  try {
+    await LocalNotifications.removeAllDeliveredNotifications();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
   }
 }
 
@@ -317,19 +388,15 @@ async function notifyTest() {
   } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 }
 
-async function scheduleRoutine(label, time, id) {
-  const [h, m] = String(time || "07:00").split(":").map((x) => parseInt(x, 10) || 0);
+async function scheduleRoutine(r, id) {
+  // a bare call is still allowed: scheduleRoutine("label", "07:00", 5)
+  const rec = (r && typeof r === "object") ? r : { label: String(r || "routine"), time: String(id === undefined ? "07:00" : arguments[1]) , duration: 0 };
+  const nid = Math.abs(Number(id) || 0) % 2147483647 || 1;
   try {
-    await LocalNotifications.cancel({ notifications: [{ id }] });
-    await LocalNotifications.schedule({
-      notifications: [{
-        id,
-        title: label,
-        body: "routine",
-        schedule: { on: { hour: h, minute: m }, allowWhileIdle: true, repeats: true },
-      }],
-    });
-    return { ok: true };
+    // cancel first so a re-schedule REPLACES rather than stacking
+    await LocalNotifications.cancel({ notifications: [{ id: nid }] });
+    await LocalNotifications.schedule({ notifications: [routineNotification(rec, nid)] });
+    return { ok: true, id: nid };
   } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 }
 
@@ -365,7 +432,7 @@ window.taskshNative = {
   snapshot, readSnapshot, restoreSnapshot,
   scheduleNight, cancelNight, scheduleRoutine,
   pushWidget, takeWidgetActions,
-  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms,
+  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray,
   bundleInfo, bundleDownload, bundleClear,
   blockStatus, blockOpen, blockSave, blockUsage, blockResolve, blockApps,
   onResume, takeSharedText,

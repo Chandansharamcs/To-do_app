@@ -2847,6 +2847,18 @@ const seedRoutines = [
 
 const UPDATE_LOG = [
   {
+    version: "5.33.0",
+    date: "2026-10-20",
+    title: "notifications that cannot lie to you",
+    items: [
+      "routine alarms had no tick icon, so Android drew the colourful launcher icon instead -- that is fixed",
+      "a routine notification now says the time and how long it runs, not the word \u201croutine\u201d",
+      "cancelling now empties the notification shade too, not just the queue of alarms waiting to fire",
+      "the shade is cleared once on upgrade, because a notification keeps the icon of the build that made it",
+      "scheduling waits for the phone bridge instead of giving up on the first render, then re-checks on every app open",
+    ],
+  },
+  {
     version: "5.32.0",
     date: "2026-10-20",
     title: "an update log in settings",
@@ -5375,15 +5387,15 @@ function widgetHeadline(model, nowMs = Date.now()) {
 // the package version ever drift apart.
 // ============================================================
 
-const APP_VERSION = "5.32.0";
+const APP_VERSION = "5.33.0";
 /** v79: the version of THIS bundle, which can outrun the APK around it. The
  *  APK was built from a bundle of some version; a downloaded bundle says what
  *  it is, and the two can differ -- that is the point of an over-the-air
  *  update. Compared with the feed's bundleVersion to decide "newer". */
-const BUNDLE_VERSION = "5.32.0";
+const BUNDLE_VERSION = "5.33.0";
 const RELEASES_URL = "https://github.com/Chandansharamcs/To-do_app/releases/latest";
 const BUNDLE_URL = "https://chandansharamcs.github.io/To-do_app/bundle.js";
-const APP_VERSION_CODE = 5032000;   // matches android versionCode, see native.test.mjs
+const APP_VERSION_CODE = 5033000;   // matches android versionCode, see native.test.mjs
 const APK_URL = "https://chandansharamcs.github.io/To-do_app/tasksh.apk";
 const VERSION_URL = "https://chandansharamcs.github.io/To-do_app/version.json";
 
@@ -5542,6 +5554,53 @@ function presetRoutinesFrom(list, makeIdFn) {
  *      is recoverable;
  *    * settling on `appStateChange` instead of on a 30s poll.
  */
+// ============================================================
+// v87: THE NOTIFICATION RECONCILER
+//
+// The routine scheduler had three separate ways to be wrong, and all three
+// came from the same mistake: it acted once and never checked again.
+//
+//   1. `nativeShell()` is null on the first render -- the bridge is injected
+//      after the WebView loads. The resync effect returned early, and because
+//      it only re-ran when the routine list changed, it never tried again. On a
+//      phone where the list did not change, the sweep never ran at all.
+//   2. Turning the bell on scheduled whatever the list held. Editing the list
+//      afterwards only rescheduled if the debounce happened to fire.
+//   3. Nothing ever removed a notification that had ALREADY been delivered, so
+//      a card from an uninstalled routine, carrying an older build's icon,
+//      stayed on screen for good.
+//
+// The fix is to stop treating scheduling as an event and treat it as a
+// RECONCILIATION: on boot, on resume, and after every change, ask the phone
+// what it is holding, throw away anything no longer in the list, and make sure
+// exactly one alarm exists per routine. It is idempotent, so running it often
+// is free and running it twice changes nothing.
+// ============================================================
+
+/** Waits for the native bridge, then calls back. Six tries over ~1.8s, which
+ *  is longer than the injection ever takes in practice. */
+function whenNative(cb, tries = 6) {
+  if (nativeShell()) { cb(nativeShell()); return () => {}; }
+  if (tries <= 0) return () => {};
+  let cancelled = false;
+  const t = setTimeout(() => { if (!cancelled) whenNative(cb, tries - 1); }, 300 * (7 - tries));
+  return () => { cancelled = true; clearTimeout(t); };
+}
+
+/** The one function that makes the phone agree with the app. */
+async function reconcileNotifications(routines) {
+  const n = nativeShell();
+  if (!n || !n.resyncRoutines) return null;
+  const slim = (routines || [])
+    .filter((r) => r && r.time)
+    .map((r) => ({ id: r.id, label: r.label, time: r.time, duration: r.duration }));
+  try {
+    return await n.resyncRoutines(slim);
+  } catch {
+    return null;
+  }
+}
+
 function nativeShell() {
   return (typeof window !== "undefined" && window.taskshNative) || null;
 }
@@ -17382,6 +17441,25 @@ function TodoApp() {
   // time in settings is the truth about THIS phone, not about the release.
   useEffect(() => { recordUpdateSeen(APP_VERSION); }, []);
 
+  // v87: clear the notification shade ONCE per version.
+  //
+  // A notification keeps the icon it was born with, so every card delivered by
+  // an older build wears that build's icon forever -- that is why his shade
+  // showed the colourful launcher icon after the white tick shipped. Cancelling
+  // pending alarms cannot touch those; only clearing the tray can.
+  useEffect(() => {
+    const n = nativeShell();
+    if (!n || !n.clearTray) return;
+    const key = "tasksh.traycleared.v1";
+    try {
+      if (localStorage.getItem(key) === APP_VERSION) return;
+    } catch { return; }
+    try {
+      n.clearTray();
+      localStorage.setItem(key, APP_VERSION);
+    } catch { /* shell gone */ }
+  }, []);
+
   const [tasks, setTasks] = useState(() => loadStored(STORAGE_KEY_TASKS, seedTasks));
   const [routines, setRoutines] = useState(() => loadStored(STORAGE_KEY_ROUTINES, seedRoutines));
   const [vaultHabits, setVaultHabits] = useState(() => loadStored(STORAGE_KEY_VAULT_HABITS, seedVaultHabits));
@@ -17796,26 +17874,32 @@ function TodoApp() {
     syncRoutinesToWorker(routines);
   }, [routines]);
 
-  // v85: the phone's alarms are rebuilt from the routine list, every time that
-  // list changes while notifications are on.
+  // v87: notifications are reconciled, not scheduled once.
   //
-  // Before this, turning notifications on scheduled whatever the list held at
-  // that moment and nothing reconciled it again -- delete a routine and its
-  // daily alarm kept firing forever. That is the "Anime / wind down" bell for a
-  // routine he does not have. Sweep, then schedule: an alarm can only exist for
-  // a routine that exists.
+  // Runs on boot, on resume, and whenever the list or the switch changes. It
+  // waits for the bridge instead of giving up when the bridge is not there yet,
+  // which is the bug that let a deleted routine keep ringing for days.
   useEffect(() => {
     if (!notifyEnabled) return;
-    const n = nativeShell();
-    if (!n || !n.resyncRoutines) return;
     let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      try { n.resyncRoutines(routines); } catch { /* shell gone */ }
-    };
-    // debounce: every edit of the list would otherwise cancel and re-add all
+    let stopWait = () => {};
+
+    const run = () => { if (!cancelled) reconcileNotifications(routines); };
+
+    // 1. now (or as soon as the bridge exists)
+    stopWait = whenNative(() => run());
+    // 2. again after any burst of edits settles
     const t = setTimeout(run, 1200);
-    return () => { cancelled = true; clearTimeout(t); };
+    // 3. every time the app comes back to the foreground
+    const onVis = () => { if (!document.hidden) run(); };
+    document.addEventListener("visibilitychange", onVis);
+
+    return () => {
+      cancelled = true;
+      stopWait();
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [routines, notifyEnabled]);
 
   const toggleNotify = async () => {
@@ -17849,7 +17933,10 @@ function TodoApp() {
         }
         // v85: sweep then schedule. Turning this on is also the moment to clear
         // whatever armed itself under an older version of the list.
-        const res = n.resyncRoutines ? await n.resyncRoutines(routines) : await n.scheduleAll(routines);
+        const slim = routines.map((r) => ({
+          id: r.id, label: r.label, time: r.time, duration: r.duration,
+        }));
+        const res = n.resyncRoutines ? await n.resyncRoutines(slim) : await n.scheduleAll(slim);
         localStorage.setItem(STORAGE_KEY_NOTIFY_ENABLED, "1");
         setNotifyEnabled(true);
         showDataMsg("success", `Notifications on — ${res.ok} routine${res.ok === 1 ? "" : "s"} scheduled by the phone${res.cleared ? ` · ${res.cleared} stale alarm${res.cleared === 1 ? "" : "s"} removed` : ""}`);

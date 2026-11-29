@@ -17,6 +17,16 @@ const SRC = readFileSync(join(here, "app.jsx"), "utf8");
 let pass = 0;
 const t = (n, f) => { try { f(); pass++; console.log("  ✓", n); } catch (e) { console.log("  ✗", n, "\n     ", e.message); process.exitCode = 1; } };
 
+function sliceIn(text, startMarker, endMarker) {
+  const i = text.indexOf(startMarker);
+  assert.ok(i >= 0, `missing ${startMarker}`);
+  const j = text.indexOf(endMarker, i);
+  assert.ok(j > i, `missing ${endMarker}`);
+  return text.slice(i, j);
+}
+
+const BRIDGE = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
+
 function slice(startMarker, endMarker) {
   const i = SRC.indexOf(startMarker);
   assert.ok(i >= 0, `missing ${startMarker}`);
@@ -415,8 +425,8 @@ t("the bell uses the phone's own scheduler, not web push", () => {
   assert.match(src, /if \(n && n\.scheduleAll\)/);
   assert.match(src, /n\.notifyPermission/);
   // v85: sweep, then schedule -- an alarm may only exist for a routine that exists
-  assert.match(src, /n\.resyncRoutines \? await n\.resyncRoutines\(routines\)/);
-  assert.match(src, /n\.scheduleAll\(routines\)/);
+  assert.match(src, /n\.resyncRoutines \? await n\.resyncRoutines\(slim\)/);
+  assert.match(src, /n\.scheduleAll\(slim\)/);
   // and only the browser path may reach the old code
   assert.ok(src.indexOf("subscribeToPush") > src.indexOf("scheduleAll"),
     "web push is still tried first in the app");
@@ -556,6 +566,79 @@ t("an older version is not called missing just because logging is new", () => {
   assert.match(src, /you are here/);
   // the running version is decided by cmpVersion, not by position in the list
   assert.match(src, /cmpVersion\(u\.version, runningFull\) < 0/);
+});
+
+// ---- v87: notifications, made honest -------------------------------------
+
+t("every routine alarm wears the app's own tick", () => {
+  const b = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
+  // The bug in his screenshot: routine alarms had no smallIcon at all, so
+  // Android drew the colourful launcher icon instead of the white tick.
+  assert.match(b, /function routineNotification\(r, id\)/);
+  const fn = sliceIn(BRIDGE, "function routineNotification", "function to12hClient");
+  assert.match(fn, /smallIcon: "ic_stat_icon"/, "a routine without smallIcon wears the launcher icon");
+  // and there is exactly ONE place that builds one, so they cannot drift
+  assert.equal((b.match(/smallIcon: "ic_stat_icon"/g) || []).length, 2,
+    "expected exactly two: the night check and the shared routine shape");
+  // scheduleAll and scheduleRoutine must both go through it
+  const all = sliceIn(BRIDGE, "async function scheduleAll", "async function clearRoutineAlarms");
+  assert.match(all, /scheduleRoutine\(r, id\)/);
+  const one = sliceIn(BRIDGE, "async function scheduleRoutine", "function onResume");
+  assert.match(one, /routineNotification\(rec, nid\)/);
+});
+
+t("a routine alarm says what it is, not the word 'routine'", () => {
+  const b = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
+  assert.ok(!/body: "routine"/.test(b), "the placeholder body is back");
+  const fn = sliceIn(BRIDGE, "function routineNotification", "function to12hClient");
+  // the body carries the clock and the length
+  assert.match(fn, /to12hClient\(h, m\)/);
+  assert.match(fn, /dur > 0 \? `\$\{dur\} min`/);
+  // 12-hour, always
+  assert.match(fn, /PM/);
+});
+
+t("cancelling also empties the shade, not just the queue", () => {
+  const b = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
+  const fn = sliceIn(BRIDGE, "async function clearRoutineAlarms", "async function clearTray");
+  // v85 only cancelled pending; delivered cards survived forever
+  assert.match(fn, /getDeliveredNotifications\(\)/);
+  assert.match(fn, /removeDeliveredNotifications\(\{ notifications: stale \}\)/);
+  // the night check and the test ping are spared
+  assert.match(fn, /new Set\(\[NIGHT_ID, 9091\]\)/);
+  // and there is a whole-tray reset for upgrades
+  assert.match(b, /async function clearTray\(\)/);
+  assert.match(b, /removeAllDeliveredNotifications\(\)/);
+});
+
+t("the shade is emptied once per version, so an old icon cannot survive", () => {
+  const app = SRC;
+  // a notification keeps the icon it was born with; only a tray clear fixes it
+  assert.match(app, /if \(!n \|\| !n\.clearTray\) return;/);
+  assert.match(app, /localStorage\.getItem\(key\) === APP_VERSION/);
+  assert.match(app, /localStorage\.setItem\(key, APP_VERSION\)/);
+});
+
+t("scheduling waits for the bridge instead of giving up", () => {
+  const app = SRC;
+  // the real bug behind "deleted routine still rang": nativeShell() is null on
+  // the first render, the effect returned, and it never re-ran
+  assert.match(app, /function whenNative\(cb, tries = 6\)/);
+  assert.match(app, /async function reconcileNotifications\(routines\)/);
+  const eff = slice("// v87: notifications are reconciled", "}, [routines, notifyEnabled]);");
+  assert.match(eff, /whenNative\(\(\) => run\(\)\)/);
+  assert.match(eff, /document\.addEventListener\("visibilitychange", onVis\)/);
+  // and the old give-up line must be gone from it
+  assert.ok(!/if \(!n \|\| !n\.resyncRoutines\) return;/.test(eff));
+});
+
+t("the phone is told how long a routine runs", () => {
+  const app = SRC;
+  // without duration the notification body has nothing to say
+  assert.match(app, /const slim = routines\.map\(\(r\) => \(\{/);
+  assert.match(app, /duration: r\.duration/);
+  const rec = slice("async function reconcileNotifications", "function nativeShell");
+  assert.match(rec, /duration: r\.duration/);
 });
 
 console.log(`\nwidget.test.mjs — ${pass} passed${process.exitCode ? ", FAILURES above" : ""}`);
