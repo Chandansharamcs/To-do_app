@@ -2847,6 +2847,18 @@ const seedRoutines = [
 
 const UPDATE_LOG = [
   {
+    version: "5.34.0",
+    date: "2026-10-20",
+    title: "less on the screen, one more thing worth keeping",
+    items: [
+      "the nav bar is a plain floating dock again -- the glass, the rim and the sheen are gone",
+      "cards lost the grey wash they picked up in 5.31.0; the dark terminal reads dark again",
+      "the home widget is a white pane that shows four things only: what is running, a progress bar, how long it lasts, and what comes next",
+      "the app-limits tool is removed -- the space it took now belongs to memory motivation",
+      "memory motivation: leave a message or a quote for your future self, kept with its date, and a full year of days showing which ones you wrote",
+    ],
+  },
+  {
     version: "5.33.0",
     date: "2026-10-20",
     title: "notifications that cannot lie to you",
@@ -4683,260 +4695,6 @@ none of the day's 3 daily quests: −${cfg.questFine} on one random tag`
   );
 }
 
-/** v81: app limits — the honest version of "full control".
- *
- *  Android will not let an ordinary app force-stop another, so what this does
- *  is: watch how long an app is in front (Usage Access), and when you pass the
- *  limit it puts a wall over the screen and sends you home. The limit resets at
- *  the same 03:00 the rest of the app uses.
- *
- *  Every toggle here opens a real Android settings page, because Usage Access
- *  and "draw over other apps" have no in-app dialog. If a permission is
- *  missing the button says so instead of pretending to work.
- */
-function AppLimitsRow({ compact = false }) {
-  const [status, setStatus] = useState(null);
-  const [limits, setLimits] = useState([]);
-  const [on, setOn] = useState(false);
-  const [query, setQuery] = useState("");
-  const [apps, setApps] = useState([]);      // v83: every app, with an icon
-  const [picker, setPicker] = useState(false);
-  const [pickerQ, setPickerQ] = useState("");
-  const [custom, setCustom] = useState(null); // which package is being typed into
-  const [used, setUsed] = useState({});
-  const [msg, setMsg] = useState("");
-  const [tries, setTries] = useState(0);
-
-  /** The bridge is injected before the bundle, but on a slow first frame it can
-   *  still be a microtask behind. So: retry a few times before deciding this is
-   *  not the app -- telling an app user "only in the android app" because the
-   *  bridge was one tick late is exactly the bug he hit. */
-  const refresh = useCallback(() => {
-    const n = nativeShell();
-    if (!n || !n.blockStatus) {
-      if (tries < 6) { setTimeout(() => setTries((t) => t + 1), 120); }
-      else setStatus({ native: false, why: n ? "bridge has no blockStatus" : "no bridge" });
-      return;
-    }
-    Promise.resolve(n.blockStatus()).then((st) => {
-      if (!st) { setStatus({ native: false, why: "status returned nothing" }); return; }
-      setStatus(Object.assign({ native: true }, st));
-      try {
-        const r = JSON.parse(st.rules || "{}");
-        setOn(!!r.on);
-        setLimits(Array.isArray(r.limits) ? r.limits : []);
-      } catch { /* keep what is on screen */ }
-    }).catch((e) => setStatus({ native: false, why: String((e && e.message) || e) }));
-    if (n && n.blockUsage) {
-      Promise.resolve(n.blockUsage()).then((u) => setUsed((u && u.minutes) || {})).catch(() => {});
-    }
-    // v83: the app list is loaded once and kept; it does not change while the
-    // panel is open, and icons are expensive to fetch twice.
-    if (n && n.blockApps && !apps.length) {
-      Promise.resolve(n.blockApps()).then((list) => setApps(list || [])).catch(() => {});
-    }
-  }, [tries, apps.length]);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  const send = useCallback((nextOn, nextLimits) => {
-    const n = nativeShell();
-    if (!n || !n.blockSave) { setMsg("the app bridge is not answering"); return; }
-    const body = JSON.stringify({ v: 1, on: nextOn, limits: nextLimits });
-    Promise.resolve(n.blockSave(body)).then((r) => {
-      setMsg(r && r.ok ? (nextOn ? "watching" : "paused") : "could not save");
-      refresh();
-    }).catch(() => setMsg("could not save"));
-  }, [refresh]);
-
-  const openPage = (which) => {
-    const n = nativeShell();
-    if (!n || !n.blockOpen) return;
-    Promise.resolve(n.blockOpen(which)).then(() => {
-      setMsg("grant it, then come back");
-      setTimeout(refresh, 1200);
-    }).catch(() => {});
-  };
-
-  const search = (q) => {
-    setQuery(q);
-    const n = nativeShell();
-    if (!n || !n.blockResolve || q.trim().length < 2) { setMatches([]); return; }
-    Promise.resolve(n.blockResolve(q)).then((a) => setMatches(a || [])).catch(() => setMatches([]));
-  };
-
-  const addLimit = (app) => {
-    if (!app || limits.some((l) => l.pkg === app.pkg)) return;
-    const next = [...limits, { pkg: app.pkg, label: app.label, minutes: 30 }];
-    setLimits(next); setMatches([]); setQuery("");
-    send(on || true, next);        // adding a limit turns the watcher on
-    setOn(true);
-  };
-  const setMinutes = (pkg, minutes) => {
-    const next = limits.map((l) => (l.pkg === pkg ? { ...l, minutes } : l));
-    setLimits(next); send(on, next);
-  };
-  const removeLimit = (pkg) => {
-    const next = limits.filter((l) => l.pkg !== pkg);
-    setLimits(next); send(next.length ? on : false, next);
-    if (!next.length) setOn(false);
-  };
-
-  if (!status) {
-    return (
-      <div className="limits-card tools-panel">
-        <div className="note-head"><span className="note-prompt">~/limits</span></div>
-        <pre className="note-body limits-dim">reading…</pre>
-      </div>
-    );
-  }
-
-  if (!status.native) {
-    const inApp = !!(window.taskshNative && window.taskshNative.isNative);
-    return (
-      <div className="limits-card tools-panel">
-        <div className="note-head">
-          <span className="note-prompt">~/limits</span>
-          <span className="note-when">unavailable</span>
-        </div>
-        <pre className="note-body limits-dim">
-{inApp
-  ? "you are in the app, but its bridge is not answering.\nclose and reopen tasks.sh once; if it still says this,\ncopy the line below and send it to me.\n(" + (status.why || "") + ")"
-  : "app limits live in the android app. a browser cannot see\nother apps or draw over them."}
-        </pre>
-        {inApp && (
-          <button className="limits-perm" onClick={() => {
-            const h = (window.taskshHealth ? window.taskshHealth() : Promise.resolve(null));
-            Promise.resolve(h).then((d) => setMsg(d ? JSON.stringify(d) : "no health check"));
-          }}>copy diagnostic</button>
-        )}
-        {msg && <pre className="note-body limits-dim">{msg}</pre>}
-      </div>
-    );
-  }
-
-  const ready = status.usage && status.overlay;
-
-  return (
-    <div className="limits-card tools-panel">
-      <div className="note-head">
-        <span className="note-prompt">~/limits</span>
-        <span className="note-when">{ready ? (on ? "watching" : "paused") : "needs permission"}</span>
-      </div>
-      <pre className="note-body limits-dim">
-        close an app until tomorrow once it passes its daily limit.
-      </pre>
-
-      <div className="limits-perms">
-        <button className={"limits-perm" + (status.usage ? " is-on" : "")} onClick={() => openPage("usage")}>
-          {status.usage ? "✓" : "○"} usage access
-        </button>
-        <button className={"limits-perm" + (status.overlay ? " is-on" : "")} onClick={() => openPage("overlay")}>
-          {status.overlay ? "✓" : "○"} draw over apps
-        </button>
-        {!status.battery && (
-          <button className="limits-perm" onClick={() => openPage("battery")}>○ battery exemption</button>
-        )}
-        <div className="limits-hint">
-          android hides these on sideloaded apps: app info → ⋮ → allow restricted settings, once.
-        </div>
-      </div>
-
-      <div className="limits-toggle-row">
-        <button
-          className={"limits-toggle" + (on ? " is-on" : "")}
-          onClick={() => { const next = !on; setOn(next); send(next, limits); }}
-        >{on ? "on" : "off"}</button>
-        <span className="limits-hint">resets at 3:00 AM, like the day does</span>
-      </div>
-
-      {limits.map((l) => (
-        <div className="limits-item" key={l.pkg}>
-          <div className="limits-item-main">
-            <span className="limits-item-name">{l.label || l.pkg}</span>
-            <span className="limits-item-used">{Math.round(used[l.pkg] || 0)} / {l.minutes} min</span>
-          </div>
-          <div className="limits-item-actions">
-            {[15, 30, 45, 60, 90].map((m) => (
-              <button key={m} className={"limits-chip" + (l.minutes === m ? " is-on" : "")}
-                onClick={() => setMinutes(l.pkg, m)}>{m}m</button>
-            ))}
-            {custom === l.pkg ? (
-              <input
-                className="limits-chip-input"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max="1440"
-                autoFocus
-                defaultValue={l.minutes}
-                onBlur={(e) => {
-                  const v = Math.max(1, Math.min(1440, Math.round(Number(e.target.value) || l.minutes)));
-                  setMinutes(l.pkg, v);
-                  setCustom(null);
-                }}
-                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              />
-            ) : (
-              <button className="limits-chip" onClick={() => setCustom(l.pkg)}>custom</button>
-            )}
-            <button className="limits-remove" onClick={() => removeLimit(l.pkg)}>✕</button>
-          </div>
-        </div>
-      ))}
-
-      <button className="limits-add" onClick={() => setPicker(true)}>
-        <span className="limits-add-plus">+</span> add an app
-      </button>
-
-      {picker && (
-        <div className="limits-picker">
-          <input
-            className="limits-search"
-            placeholder="search apps"
-            autoFocus
-            value={pickerQ}
-            onChange={(e) => setPickerQ(e.target.value)}
-          />
-          <div className="limits-applist">
-            {apps
-              .filter((a) => {
-                const q = pickerQ.trim().toLowerCase();
-                if (!q) return true;
-                return (a.label || "").toLowerCase().includes(q) || (a.pkg || "").toLowerCase().includes(q);
-              })
-              .slice(0, 120)
-              .map((a) => {
-                const added = limits.some((l) => l.pkg === a.pkg);
-                return (
-                  <button
-                    key={a.pkg}
-                    className={"limits-app" + (added ? " is-added" : "")}
-                    onClick={() => {
-                      if (added) { removeLimit(a.pkg); return; }
-                      addLimit(a);
-                      setPicker(false);
-                      setPickerQ("");
-                    }}
-                  >
-                    {a.icon ? <img className="limits-app-icon" src={a.icon} alt="" /> : <span className="limits-app-icon empty" />}
-                    <span className="limits-app-text">
-                      <span className="limits-app-name">{a.label || a.pkg}</span>
-                      <span className="limits-app-pkg">{a.pkg}</span>
-                    </span>
-                    <span className="limits-app-mark">{added ? "✓" : "+"}</span>
-                  </button>
-                );
-              })}
-          </div>
-          <button className="limits-perm" onClick={() => { setPicker(false); setPickerQ(""); }}>close</button>
-        </div>
-      )}
-
-      {msg && <div className="limits-hint">{msg}</div>}
-    </div>
-  );
-}
 
 /** v84: what is in storage, and what the ceiling is.
  *
@@ -5284,6 +5042,11 @@ function widgetModel(routines, nowMs = Date.now(), quests) {
   const schedule = {
     items: list.map((r) => {
       const dur = Math.max(0, Number(r.duration) || 0);
+      // v88: "what comes after this one" is decided here, once, from the same
+      // sorted list -- so the widget never has to guess and the phone and the
+      // app cannot disagree about the order.
+      const i = list.indexOf(r);
+      const after = list.slice(i + 1).find((x) => !isDoneAny(x)) || null;
       return {
         id: String(r.id),
         label: String(r.label || "").slice(0, 60),
@@ -5294,6 +5057,8 @@ function widgetModel(routines, nowMs = Date.now(), quests) {
         endMs: istEpochMs(day, r.time) + dur * 60000,
         done: isDoneAny(r),
         alt: Array.isArray(r.alternatives) && r.alternatives.length ? String(r.alternatives[0]).slice(0, 40) : "",
+        afterLabel: after ? String(after.label || "").slice(0, 60) : "",
+        afterTime12: after ? to12h(after.time) : "",
       };
     }),
   };
@@ -5387,15 +5152,15 @@ function widgetHeadline(model, nowMs = Date.now()) {
 // the package version ever drift apart.
 // ============================================================
 
-const APP_VERSION = "5.33.0";
+const APP_VERSION = "5.34.0";
 /** v79: the version of THIS bundle, which can outrun the APK around it. The
  *  APK was built from a bundle of some version; a downloaded bundle says what
  *  it is, and the two can differ -- that is the point of an over-the-air
  *  update. Compared with the feed's bundleVersion to decide "newer". */
-const BUNDLE_VERSION = "5.33.0";
+const BUNDLE_VERSION = "5.34.0";
 const RELEASES_URL = "https://github.com/Chandansharamcs/To-do_app/releases/latest";
 const BUNDLE_URL = "https://chandansharamcs.github.io/To-do_app/bundle.js";
-const APP_VERSION_CODE = 5033000;   // matches android versionCode, see native.test.mjs
+const APP_VERSION_CODE = 5034000;   // matches android versionCode, see native.test.mjs
 const APK_URL = "https://chandansharamcs.github.io/To-do_app/tasksh.apk";
 const VERSION_URL = "https://chandansharamcs.github.io/To-do_app/version.json";
 
@@ -16578,6 +16343,8 @@ function sightBits(count = 22) {
   });
 }
 
+// ============================================================
+
 function SightTool({ incoming }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState(SIGHT_DEFAULTS.mode);
@@ -16840,6 +16607,7 @@ function SightTool({ incoming }) {
   );
 }
 
+
 const TOOLS = [
   {
     id: "rngdle",
@@ -16876,7 +16644,164 @@ const TOOLS = [
     desc: "paste copy, write it one sight at a time · hindi and punjabi too",
     Component: SightTool,
   },
+  {
+    id: "memory",
+    glyph: "✎",
+    name: "memory motivation",
+    desc: "leave a message for your future self · dated, with a year of days",
+    Component: MemoryTool,
+  },
 ];
+
+// v88: MEMORY MOTIVATION
+//
+// He asked for a place to leave a message or a quote for his future self, kept
+// as a list with the date it was written, plus a calendar that shows which days
+// he did and did not write one.
+//
+// The calendar is a full year of squares, one per day, because that is the view
+// that answers the question he actually has: "am I keeping this up?" A month
+// grid answers it for thirty days at a time and hides the shape of the year.
+//
+// The whole feature is one array of { id, at, text } plus one lookup by day.
+// No scoring, no streaks to break, nothing that turns a note to yourself into
+// another thing to fail at.
+// ============================================================
+
+const STORAGE_KEY_MEMORY = "tasksh.memory.v1";
+
+function loadMemory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_MEMORY) || "null");
+    return Array.isArray(raw) ? raw.filter((m) => m && typeof m.text === "string") : [];
+  } catch { return []; }
+}
+
+function saveMemory(list) {
+  try { localStorage.setItem(STORAGE_KEY_MEMORY, JSON.stringify(list)); } catch { /* full */ }
+}
+
+/** The IST day a message belongs to, using the same rollover as everything
+ *  else, so a note written at 1am counts as the night before. */
+function memoryDay(at) {
+  // Same rule as getISTDateString: the day turns over at 03:00 IST. Kept as its
+  // own function because it takes a timestamp, not an offset -- a note written
+  // at 01:00 belongs to the day you were still awake for.
+  const d = new Date(Number(at) - DAY_ROLLOVER_MINUTES * 60000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+}
+
+/** Every day of the last 365, oldest first, with whether something was
+ *  written. One pass, no date parsing per cell. */
+function memoryYear(entries, now = Date.now()) {
+  const days = new Set(entries.map((e) => memoryDay(e.at)));
+  const out = [];
+  for (let i = 364; i >= 0; i--) {
+    const d = getISTDateString(-i);
+    out.push({ d, on: days.has(d), today: i === 0 });
+  }
+  return out;
+}
+
+function MemoryTool() {
+  const [entries, setEntries] = useState(() => loadMemory());
+  const [draft, setDraft] = useState("");
+  const [confirmDel, setConfirmDel] = useState(null);
+
+  const add = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const next = [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), text: text.slice(0, 600) }, ...entries];
+    setEntries(next);
+    saveMemory(next);
+    setDraft("");
+    sound.success();
+  };
+
+  const remove = (id) => {
+    const next = entries.filter((e) => e.id !== id);
+    setEntries(next);
+    saveMemory(next);
+    setConfirmDel(null);
+    sound.delete();
+  };
+
+  const year = useMemo(() => memoryYear(entries), [entries]);
+  const written = year.filter((d) => d.on).length;
+  const todayWritten = year[year.length - 1] && year[year.length - 1].on;
+
+  return (
+    <div className="memory-tool">
+      <div className="section-header"><span>FOR FUTURE ME</span></div>
+
+      <div className="memory-compose">
+        <textarea
+          className="memory-input"
+          value={draft}
+          maxLength={600}
+          rows={3}
+          placeholder="a note, a quote, a thing you want to remember you believed today…"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); }
+          }}
+        />
+        <div className="memory-compose-row">
+          <span className="memory-count">{draft.length}/600</span>
+          <button
+            className="memory-save"
+            disabled={!draft.trim()}
+            onClick={add}
+          >{todayWritten ? "add another" : "save for later"}</button>
+        </div>
+      </div>
+
+      <div className="section-header"><span>THE YEAR</span><em className="memory-year-count">{written} day{written === 1 ? "" : "s"}</em></div>
+      <div className="memory-year" role="img" aria-label={`${written} of the last 365 days have a message`}>
+        {year.map((d) => (
+          <span
+            key={d.d}
+            className={`memory-cell ${d.on ? "on" : ""} ${d.today ? "today" : ""}`}
+            title={`${d.d} — ${d.on ? "a message" : "nothing"}`}
+          />
+        ))}
+      </div>
+      <div className="memory-legend">
+        <span className="memory-cell" /> nothing
+        <span className="memory-cell on" /> a message
+      </div>
+
+      <div className="section-header"><span>MESSAGES</span><em className="memory-year-count">{entries.length}</em></div>
+      {entries.length === 0 ? (
+        <pre className="cap-note">
+          nothing yet. the first one is the hardest — write something the you of
+          next year will be glad to read.
+        </pre>
+      ) : (
+        <div className="memory-list">
+          {entries.map((e) => (
+            <div className="memory-card" key={e.id}>
+              <div className="memory-meta">
+                <span className="memory-date">{memoryDay(e.at)}</span>
+                <span className="memory-time">
+                  {new Date(e.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })}
+                </span>
+                {confirmDel === e.id ? (
+                  <button className="memory-del armed" onClick={() => remove(e.id)}>sure?</button>
+                ) : (
+                  <button className="memory-del" onClick={() => setConfirmDel(e.id)} aria-label="Delete message">×</button>
+                )}
+              </div>
+              <p className="memory-text">{e.text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// v88 ends here
 
 /** One true line about each tool, straight from what is on the device.
  *
@@ -16926,16 +16851,15 @@ function toolStatuses() {
     }
   } catch { /* ignore */ }
 
-  return out;
-}
+  try {
+    const mem = loadMemory();
+    const days = new Set(mem.map((e) => memoryDay(e.at))).size;
+    out.memory = mem.length
+      ? `${mem.length} message${mem.length === 1 ? "" : "s"} · ${days} day${days === 1 ? "" : "s"}`
+      : "nothing written yet";
+  } catch { /* ignore */ }
 
-/** The one line the tools grid shows under "app limits": what it is doing
- *  right now, so the card is never just a name. */
-function limitsStatus() {
-  const n = nativeShell();
-  if (!n) return "android app only";
-  if (!n.blockStatus) return "bridge missing";
-  return "set a limit";
+  return out;
 }
 
 function ToolsView({ onReward, sharedText = null }) {
@@ -16949,18 +16873,6 @@ function ToolsView({ onReward, sharedText = null }) {
   // recomputed whenever the grid is shown, so a tool used a moment ago is
   // reflected the next time you come back to the list
   const statuses = useMemo(() => (open ? {} : toolStatuses()), [open]);
-
-  if (open === "limits") {
-    return (
-      <div className="task-list vault-scroll">
-        <div className="section-header tool-header">
-          <button className="tool-back" onClick={() => { setOpen(null); sound.whoosh(); }}>← tools</button>
-          <span>APP LIMITS</span>
-        </div>
-        <AppLimitsRow />
-      </div>
-    );
-  }
 
   if (tool) {
     const Body = tool.Component;
@@ -16989,12 +16901,6 @@ function ToolsView({ onReward, sharedText = null }) {
             {statuses[t.id] && <span className="tool-status">{statuses[t.id]}</span>}
           </button>
         ))}
-        <button className="tool-card" onClick={() => { setOpen("limits"); sound.click(); }}>
-          <span className="tool-glyph">◔</span>
-          <span className="tool-name">app limits</span>
-          <span className="tool-desc">close an app after its daily minutes</span>
-          <span className="tool-status">{limitsStatus()}</span>
-        </button>
         {/* An honest empty slot beats padding the grid with things that
             don't exist yet. */}
         <div className="tool-card ghost">
@@ -20086,93 +19992,6 @@ function TodoApp() {
         .storage-more { font-family: var(--font-mono); font-size: 9px; color: var(--muted); padding-top: 5px; opacity: 0.75; }
         .storage-depth { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.06); }
         .storage-depth-label { color: var(--accent); }
-
-        /* v83: the app picker — a scrolling list of real icons, not a text box. */
-        .limits-add {
-          width: 100%; margin-top: 12px; padding: 11px 12px;
-          display: flex; align-items: center; gap: 9px;
-          background: rgba(94,234,212,0.06); border: 1px dashed rgba(94,234,212,0.35);
-          border-radius: 10px; color: var(--accent); cursor: pointer;
-          font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em;
-        }
-        .limits-add-plus { font-size: 15px; line-height: 1; }
-        .limits-picker { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: rgba(255,255,255,0.015); }
-        .limits-applist { max-height: 46vh; overflow-y: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
-        .limits-app {
-          width: 100%; display: flex; align-items: center; gap: 11px;
-          padding: 8px 9px; margin-bottom: 5px;
-          background: rgba(255,255,255,0.02); border: 1px solid transparent;
-          border-radius: 10px; cursor: pointer; text-align: left;
-        }
-        .limits-app.is-added { border-color: rgba(94,234,212,0.45); background: rgba(94,234,212,0.07); }
-        .limits-app-icon { width: 32px; height: 32px; border-radius: 8px; flex: none; image-rendering: auto; }
-        .limits-app-icon.empty { background: var(--border); display: block; }
-        .limits-app-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
-        .limits-app-name { font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .limits-app-pkg { font-family: var(--font-mono); font-size: 9px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .limits-app-mark { font-family: var(--font-mono); font-size: 13px; color: var(--accent); flex: none; }
-        .limits-chip-input {
-          width: 62px; padding: 3px 7px;
-          background: #0B0D10; border: 1px solid var(--accent); border-radius: 7px;
-          color: var(--ink); font-family: var(--font-mono); font-size: 10px;
-        }
-        /* a limit row reads as one glass card, not a form */
-        .limits-item {
-          background: rgba(94,234,212,0.035);
-          border: 1px solid rgba(94,234,212,0.18);
-          border-radius: 12px;
-        }
-
-        /* v81: app limits. Terminal panel, chips for the minute presets. */
-        .limits-card { padding-bottom: 12px; }
-        .limits-dim { color: var(--muted); font-size: 10px; line-height: 1.6; }
-        .limits-perms { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-        .limits-perm {
-          background: transparent; border: 1px solid var(--border); border-radius: 8px;
-          color: var(--muted); cursor: pointer; padding: 6px 11px;
-          font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
-        }
-        .limits-perm.is-on { border-color: var(--accent); color: var(--accent); }
-        .limits-hint {
-          width: 100%; color: var(--muted); font-family: var(--font-mono);
-          font-size: 9px; line-height: 1.6; margin-top: 6px;
-        }
-        .limits-toggle-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-        .limits-toggle {
-          background: transparent; border: 1px solid var(--border); border-radius: 999px;
-          color: var(--muted); cursor: pointer; padding: 5px 16px;
-          font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em;
-        }
-        .limits-toggle.is-on { border-color: var(--accent); color: var(--accent); background: rgba(94,234,212,0.10); }
-        .limits-item {
-          margin-top: 10px; padding: 9px 10px;
-          border: 1px solid var(--border); border-radius: 9px; background: rgba(255,255,255,0.02);
-        }
-        .limits-item-main { display: flex; justify-content: space-between; gap: 8px; }
-        .limits-item-name { font-size: 12px; color: var(--ink); }
-        .limits-item-used { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
-        .limits-item-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; align-items: center; }
-        .limits-chip {
-          background: transparent; border: 1px solid var(--border); border-radius: 7px;
-          color: var(--muted); cursor: pointer; padding: 3px 8px;
-          font-family: var(--font-mono); font-size: 9px;
-        }
-        .limits-chip.is-on { border-color: var(--accent); color: var(--accent); }
-        .limits-remove {
-          margin-left: auto; background: transparent; border: 0; color: #F0576B;
-          cursor: pointer; font-size: 12px; padding: 0 4px;
-        }
-        .limits-search {
-          width: 100%; margin-top: 12px; padding: 9px 11px;
-          background: #0B0D10; border: 1px solid var(--border); border-radius: 8px;
-          color: var(--ink); font-family: var(--font-mono); font-size: 11px;
-        }
-        .limits-match {
-          display: block; width: 100%; text-align: left; margin-top: 6px;
-          background: rgba(94,234,212,0.06); border: 1px solid var(--border);
-          border-radius: 8px; color: var(--ink); cursor: pointer; padding: 8px 11px;
-          font-family: var(--font-mono); font-size: 11px;
-        }
 
         /* v78: the update pill. Sits at the BOTTOM, because the top of the
            screen already has the undo toast and the header. */
@@ -24302,66 +24121,31 @@ function TodoApp() {
 
 
         /* ============================================================
-           v85: LIQUID GLASS NAV BAR
+           v88: THE NAV BAR, NO GLASS
            ------------------------------------------------------------
-           What was wrong: the bar was a flush footer strip -- full width,
-           square, opaque -- which is the single most "website" looking thing
-           on the screen. A launched app floats its navigation.
+           v85 dressed this as frosted glass: a translucent pane, a bright
+           rim, a top sheen and a backdrop blur. He asked for that to go.
 
-           The glass is built from layers, because a real backdrop blur is
-           expensive on a mid-range Android WebView and unreliable inside one
-           (backdrop-filter is ignored by several WebView versions). A cheap
-           blur is attempted where it works and the pane still reads as glass
-           without it: translucent fill, a bright 1px rim, an inner top sheen
-           for the light catching the edge, and a drop shadow so the dock sits
-           ABOVE the content instead of being a divider under it.
+           What stays is only the SHAPE -- a floating dock, inset from the
+           edges, rounded, sitting on a real shadow. What goes is every
+           transparent layer: the fill is the panel colour at full opacity,
+           there is no blur, no rim highlight and no sheen, so nothing behind
+           the bar can bleed through it.
+
+           The selected tab is a solid tinted block, not a glass pill.
            ============================================================ */
         .tabs {
           margin: 0 10px calc(8px + env(safe-area-inset-bottom, 0px)) 10px;
           padding: 3px 4px;
-          border: none;
+          border: 1px solid var(--track);
           border-radius: 22px;
-          background:
-            linear-gradient(180deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.05) 46%, rgba(255,255,255,0.02) 100%),
-            rgba(16, 19, 24, 0.78);
-          -webkit-backdrop-filter: blur(22px) saturate(1.7);
-          backdrop-filter: blur(22px) saturate(1.7);
-          box-shadow:
-            inset 0 1px 0 rgba(255,255,255,0.20),
-            inset 0 -1px 0 rgba(0,0,0,0.35),
-            0 10px 30px -10px rgba(0,0,0,0.75),
-            0 2px 8px rgba(0,0,0,0.35);
+          background: var(--panel);
+          box-shadow: 0 8px 22px -12px rgba(0,0,0,0.85);
           position: relative;
           z-index: 2;
           overflow: hidden;
         }
-
-        /* the rim: one crisp line, which is what sells "glass" over "panel" */
-        .tabs::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          border-radius: 22px;
-          padding: 1px;
-          background: linear-gradient(180deg, rgba(255,255,255,0.32), rgba(255,255,255,0.06) 42%, rgba(255,255,255,0.14));
-          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-          -webkit-mask-composite: xor;
-          mask-composite: exclude;
-          pointer-events: none;
-        }
-
-        /* the sheen: one soft highlight across the top third */
-        .tabs::after {
-          content: "";
-          position: absolute;
-          left: 8%;
-          right: 8%;
-          top: 0;
-          height: 40%;
-          border-radius: 22px 22px 60% 60%;
-          background: radial-gradient(70% 100% at 50% 0%, rgba(255,255,255,0.13), rgba(255,255,255,0) 70%);
-          pointer-events: none;
-        }
+        .tabs::before, .tabs::after { content: none; }
 
         .tabs button {
           border-radius: 18px;
@@ -24369,28 +24153,17 @@ function TodoApp() {
           min-height: 48px;
           z-index: 1;
         }
-        .tabs button.active { color: #FFFFFF; }
-        .tabs button.active .tab-inner { filter: drop-shadow(0 0 8px rgba(94,234,212,0.35)); }
+        .tabs button.active { color: var(--text); }
 
-        /* the selection is a raised glass pill on the selected tab itself.
-           The travelling puck could not be both full-height and aligned to a
-           dock that has margins, so it is retired: one element, one job. */
+        /* the selection: a solid block in the accent's own tint. Opaque on
+           purpose -- a translucent pill was the glass he rejected. */
         .tab-puck { display: none; }
         .tabs button.active {
-          background: linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.12) 55%, rgba(255,255,255,0.07) 100%);
-          box-shadow:
-            inset 0 1px 0 rgba(255,255,255,0.65),
-            inset 0 -1px 0 rgba(255,255,255,0.10),
-            0 4px 16px -6px rgba(94,234,212,0.9);
+          background: var(--track);
+          box-shadow: inset 0 0 0 1px rgba(94,234,212,0.28);
         }
-        .tabs button.active::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          border-radius: 18px;
-          background: radial-gradient(70% 120% at 50% 110%, rgba(94,234,212,0.20), rgba(94,234,212,0) 70%);
-          pointer-events: none;
-        }
+        .tabs button.active::before { content: none; }
+        .tabs button.active .tab-inner { filter: none; }
 
         /* the sweeping tick and the diodes belong to the old strip */
         .tab-sweep { display: none; }
@@ -24419,12 +24192,17 @@ function TodoApp() {
              4. section headers floated with no rule, so groups had no edges
            ============================================================ */
 
-        /* 1 + 2: one card surface, one radius, one border weight */
+        /* 1 + 2: one card radius, one border weight, and NO grey wash.
+           v88: v85 added a 4% white tint on top of --panel so cards would read
+           as surfaces. He called it a grey shade, and he is right -- it lifts
+           every card off the background and makes a dark terminal look muddy.
+           Cards now sit at the panel colour itself, separated by their border
+           and their radius alone. */
         :root { --r-card: 12px; --r-btn: 10px; --pad-x: 16px; }
 
         .task-row, .note-card, .hero-card, .update-card, .routine-card,
         .vault-card, .quest-card, .tool-card, .reward-card {
-          background: color-mix(in srgb, var(--panel) 88%, #FFFFFF 4%);
+          background: var(--panel);
           border: 1px solid var(--border);
           border-radius: var(--r-card);
         }
@@ -24582,6 +24360,141 @@ function TodoApp() {
           opacity: 0.8;
           margin-left: auto;
           align-self: center;
+        }
+
+
+        /* ============================================================
+           v88: MEMORY MOTIVATION — a note to yourself, and a year of days
+           The year grid is the point: 365 cells at 7px with 2px gaps fit in
+           any phone width as 53 columns x 7 rows, oldest at the top left, so
+           the shape of the year is visible without a legend.
+           ============================================================ */
+        .memory-tool { padding-bottom: 10px; }
+
+        .memory-compose { margin-bottom: 6px; }
+        .memory-input {
+          width: 100%;
+          resize: vertical;
+          min-height: 76px;
+          padding: 11px 12px;
+          font-family: var(--font-ui);
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--text);
+          background: var(--bg);
+          border: 1px solid var(--border);
+          border-radius: var(--r-btn);
+        }
+        .memory-input:focus { outline: none; border-color: var(--accent); }
+        .memory-input::placeholder { color: var(--muted); opacity: 0.7; }
+
+        .memory-compose-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-top: 8px;
+        }
+        .memory-count {
+          font-family: var(--font-mono);
+          font-size: 9px;
+          color: var(--muted);
+          font-variant-numeric: tabular-nums;
+        }
+        .memory-save {
+          padding: 9px 16px;
+          border-radius: var(--r-btn);
+          border: 1px solid var(--accent);
+          background: rgba(94,234,212,0.10);
+          color: var(--accent);
+          font-family: var(--font-mono);
+          font-size: 11px;
+          letter-spacing: 0.04em;
+          cursor: pointer;
+        }
+        .memory-save:disabled { opacity: 0.4; border-color: var(--border); color: var(--muted); background: transparent; cursor: default; }
+
+        .memory-year-count {
+          margin-left: auto;
+          font-family: var(--font-mono);
+          font-size: 9px;
+          font-style: normal;
+          color: var(--muted);
+        }
+
+        .memory-year {
+          display: grid;
+          grid-template-columns: repeat(53, 1fr);
+          grid-auto-rows: 1fr;
+          gap: 2px;
+          margin: 4px 0 0;
+        }
+        .memory-cell {
+          aspect-ratio: 1;
+          border-radius: 1.5px;
+          background: var(--track);
+          display: inline-block;
+        }
+        .memory-cell.on { background: var(--accent); }
+        .memory-cell.today { box-shadow: 0 0 0 1px var(--accent2); }
+
+        .memory-legend {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 9px;
+          font-family: var(--font-mono);
+          font-size: 9px;
+          color: var(--muted);
+        }
+        .memory-legend .memory-cell { width: 8px; height: 8px; aspect-ratio: auto; }
+        .memory-legend .memory-cell + span { margin-left: 8px; }
+
+        .memory-list { display: flex; flex-direction: column; gap: 8px; }
+        .memory-card {
+          padding: 11px 12px;
+          background: var(--panel);
+          border: 1px solid var(--border);
+          border-left: 2px solid var(--accent);
+          border-radius: var(--r-card);
+        }
+        .memory-meta {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 5px;
+        }
+        .memory-date {
+          font-family: var(--font-mono);
+          font-size: 10px;
+          color: var(--accent);
+          font-variant-numeric: tabular-nums;
+        }
+        .memory-time {
+          font-family: var(--font-mono);
+          font-size: 9px;
+          color: var(--muted);
+        }
+        .memory-del {
+          margin-left: auto;
+          background: transparent;
+          border: none;
+          color: var(--muted);
+          font-size: 15px;
+          line-height: 1;
+          padding: 2px 4px;
+          min-width: 26px;
+          min-height: 26px;
+          cursor: pointer;
+        }
+        .memory-del.armed { color: var(--danger); font-size: 9px; border: 1px solid var(--danger); border-radius: 6px; }
+        .memory-text {
+          margin: 0;
+          font-size: 13px;
+          line-height: 1.6;
+          color: var(--text);
+          white-space: pre-wrap;
+          word-break: break-word;
         }
 
       `}</style>

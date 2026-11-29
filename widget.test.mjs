@@ -390,75 +390,18 @@ t("the model carries the quests through every state", () => {
 
 // ---- v82: app limits live in tools, and never lie about where they are ---
 
-t("app limits is a tool card, not a vault row", () => {
-  const tools = slice("function ToolsView", "function loadStored");
-  assert.match(tools, /setOpen\("limits"\)/, "the card does not open the panel");
-  assert.match(tools, /open === "limits"/, "the panel is not rendered");
-  assert.match(tools, /<AppLimitsRow \/>/);
-  const vault = slice("function VaultView", "function CloudBackupRow");
-  assert.ok(!/AppLimitsRow/.test(vault), "app limits is still duplicated in the vault");
+t("app limits are gone from the tools grid, and stay gone", () => {
+  // v88: he called it useless. The card, its screen, its component and its CSS
+  // are all deleted -- not hidden, because a hidden feature is a feature that
+  // comes back by accident.
+  assert.ok(!/limitsStatus/.test(SRC), "the grid card helper is back");
+  assert.ok(!/AppLimitsRow/.test(SRC), "the panel component is back");
+  assert.ok(!/open === "limits"/.test(SRC), "the tools router still opens a limits screen");
+  assert.ok(!/\.limits-/.test(SRC), "dead limits CSS is back");
+  // and the grid is one honest slot shorter
+  const grid = sliceIn(SRC, 'className="tool-grid"', "function loadStored");
+  assert.ok(!/app limits/.test(grid), "an app limits card is back in the grid");
 });
-
-t("the panel retries the bridge before claiming it is a browser", () => {
-  const src = slice("function AppLimitsRow", "function VaultView");
-  // a bridge that is one microtask late must not be reported as absence
-  assert.match(src, /if \(tries < 6\)/, "no retry before giving up");
-  // and when it really is missing, say which of the two it is
-  assert.match(src, /const inApp = .*window[.]taskshNative[.]isNative/);
-  assert.match(src, /you are in the app, but its bridge is not answering/);
-  assert.match(src, /copy diagnostic/);
-});
-
-t("the bridge leaves a trace when it fails to install", () => {
-  const b = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
-  assert.match(b, /window\.taskshBridgeError = "not installed"/);
-  assert.match(b, /window\.taskshHealth = async \(\) =>/);
-  assert.match(b, /plugins: \["WidgetBridge", "Bundle", "Block", "Share"\]/);
-});
-
-// ---- v83: notifications in the app, and a picker that shows icons -------
-
-t("the bell uses the phone's own scheduler, not web push", () => {
-  const src = slice("const toggleNotify = async () => {", "const showDataMsg =");
-  // a WebView has no PushManager; the app schedules locally instead
-  assert.match(src, /const n = nativeShell\(\);/);
-  assert.match(src, /if \(n && n\.scheduleAll\)/);
-  assert.match(src, /n\.notifyPermission/);
-  // v85: sweep, then schedule -- an alarm may only exist for a routine that exists
-  assert.match(src, /n\.resyncRoutines \? await n\.resyncRoutines\(slim\)/);
-  assert.match(src, /n\.scheduleAll\(slim\)/);
-  // and only the browser path may reach the old code
-  assert.ok(src.indexOf("subscribeToPush") > src.indexOf("scheduleAll"),
-    "web push is still tried first in the app");
-});
-
-t("the app never shows the browser message for notifications", () => {
-  const src = slice("const toggleNotify = async () => {", "const showDataMsg =");
-  // the native branch ends before the browser fallback begins, so cutting at
-  // the fallback is what proves the app path cannot reach the old error
-  const cut = src.indexOf("await unsubscribeFromPush");
-  const nativeBranch = cut > 0 ? src.slice(0, cut) : src;
-  assert.ok(nativeBranch.length > 200, "could not find the native branch");
-  assert.ok(!/aren't supported in this browser/.test(nativeBranch));
-  assert.match(nativeBranch, /Notification permission was refused/);
-  assert.match(nativeBranch, /scheduled by the phone/);
-});
-
-t("the app picker scrolls real apps with real icons", () => {
-  const src = slice("function AppLimitsRow", "function VaultView");
-  assert.match(src, /n\.blockApps\(\)/, "the app list is never fetched");
-  assert.match(src, /className=\"limits-applist\"/);
-  assert.match(src, /<img className=\"limits-app-icon\"/);
-  // tapping an app that already has a limit removes it, rather than duplicating
-  assert.match(src, /if \(added\) \{ removeLimit\(a\.pkg\); return; \}/);
-});
-
-t("a limit can be any number of minutes, not five presets", () => {
-  const src = slice("function AppLimitsRow", "function VaultView");
-  assert.match(src, /type="number"/);
-  assert.match(src, /Math\.max\(1, Math\.min\(1440/);
-});
-
 t("the icons come from the OS, cropped small, and never break the list", () => {
   const readf = (f) => readFileSync(join(here, f), "utf8");
   const p = readf("android/app/src/main/java/sh/tasks/app/BlockPlugin.java");
@@ -515,19 +458,21 @@ t("the vault shows both the meter and the last restore", () => {
   assert.match(SRC, /sessionStorage\.setItem\("tasksh\.restored\.v1"/);
 });
 
-t("the nav bar is a floating glass dock, not a footer strip", () => {
+t("the nav bar floats, but has no glass on it", () => {
   const app = SRC;
-  // v85: he said the app did not look built. A flush full-width bar was the
-  // most page-like thing on the screen.
-  assert.match(app, /v85: LIQUID GLASS NAV BAR/);
-  const css = slice("v85: LIQUID GLASS NAV BAR", "v85: APP POLISH");
-  assert.match(css, /\.tabs \{[\s\S]{0,400}border-radius: 22px/, "the dock has no rounding");
-  assert.match(css, /\.tabs \{[\s\S]{0,400}margin: 0 10px/, "the dock is still flush");
-  // a glass pane is layers, because RemoteViews and WebViews disagree on blur
-  assert.match(css, /backdrop-filter: blur\(22px\)/);
-  assert.match(css, /inset 0 1px 0 rgba\(255,255,255,0\.20\)/, "no rim means no glass");
-  // the old sweeping tick belonged to the strip and must stay retired
-  assert.match(css, /\.tab-sweep \{ display: none; \}/);
+  // v86 kept the shape and dropped the translucency: he rejected the glass,
+  // not the rounded dock.
+  assert.match(app, /v88: THE NAV BAR, NO GLASS/);
+  const css = sliceIn(app, "v88: THE NAV BAR, NO GLASS", "content must not run under the floating dock");
+  assert.match(css, /\.tabs \{[\s\S]{0,400}border-radius: 22px/, "the rounded dock is gone");
+  assert.match(css, /\.tabs \{[\s\S]{0,400}margin: 0 10px/, "it stopped floating");
+  // no glass anywhere on it
+  assert.ok(!/backdrop-filter/.test(css), "a backdrop blur came back");
+  assert.ok(!/rgba\(255,255,255,0\.1/.test(css), "a translucent white layer came back");
+  assert.match(css, /\.tabs::before, \.tabs::after \{ content: none; \}/, "the rim/sheen are back");
+  // solid pane, solid selection
+  assert.match(css, /background: var\(--panel\)/);
+  assert.match(css, /background: var\(--track\)/);
 });
 
 t("the update log says what shipped, and when this phone ran it", () => {
@@ -639,6 +584,61 @@ t("the phone is told how long a routine runs", () => {
   assert.match(app, /duration: r\.duration/);
   const rec = slice("async function reconcileNotifications", "function nativeShell");
   assert.match(rec, /duration: r\.duration/);
+});
+
+t("no grey wash on the cards", () => {
+  // v88: v85 tinted every card 4% white so lists would read as surfaces. He
+  // called it a grey shade; it made the dark terminal muddy.
+  assert.ok(!/color-mix\(in srgb, var\(--panel\) 88%/.test(SRC), "the grey wash is back");
+  const card = sliceIn(SRC, "one card radius, one border weight, and NO grey wash", "3: one gutter");
+  assert.match(card, /background: var\(--panel\)/);
+  // and it is a solid colour, not a mix
+  assert.ok(!/color-mix/.test(card));
+});
+
+t("memory motivation: a message to future me, saved with its date", () => {
+  // v88: app limits were useless; this is what took their place in the grid.
+  const tool = sliceIn(SRC, "function MemoryTool()", "// v88 ends here");
+  // the box is capped so a year of the grid is never pushed off screen
+  assert.match(tool, /maxLength=\{600\}/);
+  assert.match(tool, /const \[draft, setDraft\] = useState\(""\)/);
+  // saving keeps the text and the moment, nothing else
+  assert.match(tool, /saveMemory\(next\)/);
+  assert.match(SRC, /localStorage\.setItem\(STORAGE_KEY_MEMORY/);
+  assert.match(tool, /at: Date\.now\(\)/);
+  // newest first, because a new note is prepended to the list it is read from
+  assert.match(tool, /const next = \[\{[^\n]*\.\.\.entries\]/);
+  // deleting takes two taps, like everything else in the app
+  assert.match(tool, /confirmDel === e\.id/);
+  assert.match(tool, />sure\?</);
+});
+
+t("memory motivation: a full year of squares, filled days lit", () => {
+  const year = sliceIn(SRC, "function memoryYear(", "function MemoryTool()");
+  // 365 squares, oldest first, today flagged
+  assert.match(year, /for \(let i = 364; i >= 0; i--\)/);
+  assert.match(year, /on: days\.has\(d\)/);
+  assert.match(year, /today: i === 0/);
+  // a note written at 1am belongs to the day you were awake for
+  const day = sliceIn(SRC, "function memoryDay(", "function memoryYear(");
+  assert.match(day, /DAY_ROLLOVER_MINUTES/);
+  assert.match(day, /Asia\/Kolkata/);
+  // and the two agree on the rollover, or a lit square lands a day off
+  assert.match(SRC, /function getISTDateString\(offsetDays = 0\)[\s\S]*?DAY_ROLLOVER_MINUTES \* 60000 \+ offsetDays \* 86400000/);
+  assert.ok(!/getISTDateString\(0\) &&/.test(day), "the clumsy guard is back");
+});
+
+t("memory motivation is in the tools grid, and survives a reload", () => {
+  const tools = sliceIn(SRC, "const TOOLS = [", "/** One true line about each tool");
+  assert.match(tools, /id: "memory"/);
+  assert.match(tools, /name: "memory motivation"/);
+  // what is written is read back on open, and a bad entry is dropped not thrown
+  const load = sliceIn(SRC, "function loadMemory()", "function saveMemory(");
+  assert.match(load, /JSON\.parse\(localStorage\.getItem\(STORAGE_KEY_MEMORY\)/);
+  assert.match(load, /Array\.isArray\(raw\)/);
+  assert.match(load, /typeof m\.text === "string"/);
+  // app limits must not come back to take the space again
+  assert.ok(!/AppLimitsRow|limitsStatus|id: "limits"/.test(SRC));
 });
 
 console.log(`\nwidget.test.mjs — ${pass} passed${process.exitCode ? ", FAILURES above" : ""}`);

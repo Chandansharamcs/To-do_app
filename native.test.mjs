@@ -137,7 +137,7 @@ t("the widget provider info is resizable and does not pretend to self-update", (
 
 t("the widget layout is RemoteViews-legal: no custom views, no nesting surprises", () => {
   const l = read("android/app/src/main/res/layout/widget_routine.xml");
-  for (const id of ["widget_headline", "widget_label", "widget_sub", "widget_count", "widget_tick", "widget_progress"]) {
+  for (const id of ["widget_state", "widget_label", "widget_meta", "widget_after", "widget_count", "widget_tick", "widget_progress"]) {
     assert.ok(l.includes(`@+id/${id}`), `layout is missing ${id}`);
   }
   // RemoteViews only supports a fixed set of views; anything else silently
@@ -159,17 +159,56 @@ t("the tick is hidden only while there is no model, and every tap has a target",
   // v84: exactly one hide, in the stale branch. A tick shown over a model that
   // cannot complete anything is a lie; a tick that vanishes mid-routine is what
   // he called broken in v80.
+  // v88: hidden in exactly two places, and both are honest -- no model to
+  // complete against, or no routine left to complete.
   const gones = (p.match(/setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/g) || []).length;
-  assert.equal(gones, 1, `the tick can disappear ${gones} times, expected only the stale branch`);
+  assert.equal(gones, 2, `the tick can disappear ${gones} times, expected stale + day-over`);
   const stale = p.slice(p.indexOf("if (m == null || !fresh(m))"), p.indexOf("long now = System.currentTimeMillis();"));
-  assert.match(stale, /setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/, "the stale branch is the hidable one");
-  // and it is hidden nowhere else
+  assert.match(stale, /setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/, "the stale branch is one");
   const rest = p.slice(p.indexOf("long now = System.currentTimeMillis();"));
-  assert.ok(!/setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/.test(rest), "the tick disappears mid-model");
+  assert.match(rest, /if \(next == null\) \{\s*v\.setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/,
+    "the day-over branch is the other");
   assert.match(p, /setViewVisibility\(R\.id\.widget_tick, View\.VISIBLE\)/);
   // every branch that draws gives the panel and the tick somewhere to go
   assert.match(p, /setOnClickPendingIntent\(R\.id\.widget_root, openApp\(context\)\)/);
   assert.match(p, /private static PendingIntent openApp\(Context context\)/);
+});
+
+t("the widget shows four things and nothing else", () => {
+  const j = read("android/app/src/main/java/sh/tasks/app/WidgetProvider.java");
+  // v88: current routine, progress, how long it lasts, what is next.
+  const build = j.slice(j.indexOf("static RemoteViews build(Context context)"));
+  assert.match(build, /R\.id\.widget_state/, "no state line");
+  assert.match(build, /R\.id\.widget_label/, "no routine name");
+  assert.match(build, /R\.id\.widget_meta/, "no clock/duration line");
+  assert.match(build, /R\.id\.widget_after/, "no next-routine line");
+  assert.match(build, /setProgressBar\(R\.id\.widget_progress/, "no progress");
+  // the progress is the elapsed share of the CURRENT routine, not the day
+  assert.match(build, /\(now - start\) \* 100\.0 \/ \(end - start\)/);
+  // the old leftover labels are gone
+  assert.ok(!/widget_headline/.test(j), "the old headline view is back");
+  assert.ok(!/widget_sub/.test(j), "the old sub line is back");
+});
+
+t("the widget is white and see-through, not blue", () => {
+  const bg = read("android/app/src/main/res/drawable/widget_bg.xml");
+  // v88: #8C..#66 pure white, one 1dp white rim, no blue tint and no layers
+  assert.match(bg, /#8CFFFFFF/);
+  assert.match(bg, /#66FFFFFF/);
+  assert.ok(!/#B8F2F5F7|#E61B3A5C|#5EEAD4|#BFE4FF/.test(bg), "a blue or frosted-blue layer is back");
+  assert.ok(!/gradient[\s\S]{0,200}radial/.test(bg), "the layered sheen is back");
+  // and the text on it is dark, so it stays readable over any wallpaper
+  const l = read("android/app/src/main/res/layout/widget_routine.xml");
+  assert.match(l, /android:textColor="#FF121A21"/);
+});
+
+t("the next routine is decided in the model, not guessed on the phone", () => {
+  const app = read("app.jsx");
+  assert.match(app, /afterLabel:/);
+  assert.match(app, /afterTime12:/);
+  // chosen from the same sorted list, skipping anything already done
+  const fn = app.slice(app.indexOf("function widgetModel"));
+  assert.match(fn, /const after = list\.slice\(i \+ 1\)\.find\(\(x\) => !isDoneAny\(x\)\)/);
 });
 
 t("the widget prints 12-hour time, never 24-hour", () => {
@@ -204,8 +243,9 @@ t("the widget has no list at all, because the list was the glitch", () => {
   assert.ok(!/setRemoteAdapter/.test(p), "the provider still wires an adapter");
   assert.ok(!/questTemplate/.test(p), "a fill-in intent is still built for nothing");
   assert.ok(!/R\.id\.widget_quests/.test(p), "the provider still names a removed view");
-  // the count of what is left still rides in the corner
-  assert.match(p, /left \+ "q"/);
+  // the corner now carries only how much of the day is done
+  assert.match(p, /total > 0 \? doneN \+ "\/" \+ total : ""/);
+  assert.ok(!/left \+ "q"/.test(p), "the quest corner came back");
   // and the service file is gone rather than orphaned
   let gone = false;
   try { read("android/app/src/main/java/sh/tasks/app/WidgetQuestService.java"); } catch { gone = true; }
@@ -370,7 +410,7 @@ t("the version code can only climb, and it comes from package.json", () => {
   const v = JSON.parse(read("package.json")).version.split(".").map(Number);
   const code = v[0] * 1000000 + v[1] * 1000 + v[2];
   // v84: 5.30.0. The arithmetic is the point; the exact number is the release's.
-  assert.equal(code, 5033000, `expected 5.33.0 -> 5033000, got ${v.join(".")}`);
+  assert.equal(code, 5034000, `expected 5.34.0 -> 5034000, got ${v.join(".")}`);
   assert.equal(JSON.parse(read("version.json")).versionCode, code, "version.json disagrees with package.json");
 });
 

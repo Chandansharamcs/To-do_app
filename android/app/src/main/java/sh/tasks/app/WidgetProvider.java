@@ -150,97 +150,112 @@ public class WidgetProvider extends AppWidgetProvider {
         JSONObject m = null;
         try { if (raw != null) m = new JSONObject(raw); } catch (Exception e) { m = null; }
 
+        v.setOnClickPendingIntent(R.id.widget_root, openApp(context));
+
         if (m == null || !fresh(m)) {
-            // Better to admit it than to show a routine from two days ago.
-            v.setTextViewText(R.id.widget_headline, "tasks.sh");
-            v.setTextViewText(R.id.widget_label, "open tasks.sh to sync");
-            v.setTextViewText(R.id.widget_sub, "the widget reads what the app last pushed");
+            // one honest line, and the panel opens the app. A tick that cannot
+            // complete anything is not drawn at all.
+            v.setTextViewText(R.id.widget_state, "open tasks.sh to sync");
+            v.setTextViewText(R.id.widget_label, "");
+            v.setTextViewText(R.id.widget_meta, "");
+            v.setTextViewText(R.id.widget_after, "");
             v.setTextViewText(R.id.widget_count, "");
             v.setProgressBar(R.id.widget_progress, 100, 0, false);
-            // exactly one tap target while stale: the panel. a tick that
-            // cannot complete anything is a lie, so it is not shown at all.
-            v.setOnClickPendingIntent(R.id.widget_root, openApp(context));
             v.setViewVisibility(R.id.widget_tick, View.GONE);
             return v;
         }
 
         long now = System.currentTimeMillis();
-        // v85: recompute against the clock before drawing anything
         JSONObject live = liveState(m, now);
         if (live != null) m = live;
-        v.setTextViewText(R.id.widget_headline, headline(m, now));
+
         int total = m.optInt("total", 0);
         int doneN = m.optInt("done", 0);
-        v.setTextViewText(R.id.widget_count, doneN + "/" + total);
-        int pct = total > 0 ? Math.round(doneN * 100f / total) : 0;
-        v.setProgressBar(R.id.widget_progress, 100, pct, false);
-        // the whole panel is a shortcut into the app
-        v.setOnClickPendingIntent(R.id.widget_root, openApp(context));
-
         JSONObject next = m.optJSONObject("next");
-        if (next == null) {
-            v.setTextViewText(R.id.widget_label, doneN >= total ? "every routine ticked" : "nothing left to start");
-            v.setTextViewText(R.id.widget_sub, "");
-            v.setViewVisibility(R.id.widget_tick, View.VISIBLE);
-            v.setOnClickPendingIntent(R.id.widget_tick, openApp(context));
-            attachQuests(v, m);
-            return v;
+        String state = m.optString("state", "");
+
+        // ---- line 1: what is happening, and for how much longer -----------
+        // v88: this line carries ONLY state and time. No routine name, no
+        // countdown of the day -- he asked for the current routine, its
+        // progress, how long it lasts, and what is next.
+        String line;
+        if ("empty".equals(state) || total == 0) {
+            line = "no routines yet";
+        } else if (next == null) {
+            line = "all routines done";
+        } else if ("now".equals(state)) {
+            long left = Math.max(0L, next.optLong("endMs", now) - now);
+            line = "now  ·  " + span(left) + " left";
+        } else {
+            long toGo = next.optLong("startMs", now) - now;
+            line = toGo <= 0 ? "starting now" : "next in " + span(toGo);
         }
+        v.setTextViewText(R.id.widget_state, line);
 
-        String label = next.optString("label", "");
-        v.setTextViewText(R.id.widget_label, label.isEmpty() ? "routine" : label);
+        // ---- line 2: the current routine --------------------------------
+        boolean doneToday = next != null && next.optBoolean("doneToday", false);
+        String label = next == null ? "" : next.optString("label", "");
+        if ("empty".equals(state)) label = "";
+        v.setTextViewText(R.id.widget_label, label);
 
-        // 12-hour always, whichever side of the model produced it
-        String clock = next.optString("time12", "");
-        if (clock.isEmpty()) clock = to12h(next.optString("time", ""));
-        StringBuilder sub = new StringBuilder(clock);
-        int dur = next.optInt("duration", 0);
-        if (dur > 0) sub.append("  ·  ").append(dur).append(" min");
-        String alt = next.optString("alt", "");
-        if (!alt.isEmpty()) sub.append("  ·  ").append(alt);
-        v.setTextViewText(R.id.widget_sub, sub.toString());
+        // ---- line 3: its clock and its length ---------------------------
+        String meta = "";
+        if (next != null) {
+            String clock = next.optString("time12", "");
+            if (clock.isEmpty()) clock = to12h(next.optString("time", ""));
+            int dur = next.optInt("duration", 0);
+            meta = clock;
+            if (dur > 0) meta = meta.isEmpty() ? dur + " min" : meta + "  ·  " + dur + " min";
+        }
+        v.setTextViewText(R.id.widget_meta, meta);
 
-        // The tick stays tappable even when the routine is already done: a
-        // button that vanishes reads as a broken widget, and a tap that does
-        // nothing reads as broken too. Repeat taps are harmless -- the queue is
-        // add-only and the app de-duplicates by day.
-        boolean doneToday = next.optBoolean("doneToday", false);
-        v.setViewVisibility(R.id.widget_tick, View.VISIBLE);
-        Intent ci = new Intent(context, CompleteReceiver.class);
-        ci.setAction(CompleteReceiver.ACTION_COMPLETE);
-        ci.putExtra("id", next.optString("id", ""));
-        ci.putExtra("day", m.optString("day", ""));
-        ci.putExtra("already", doneToday);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent pi = PendingIntent.getBroadcast(
-                context, next.optString("id", "w").hashCode(), ci, flags);
-        v.setOnClickPendingIntent(R.id.widget_tick, pi);
+        // ---- line 4: what comes after it --------------------------------
+        String afterLabel = next == null ? "" : next.optString("afterLabel", "");
+        String afterClock = next == null ? "" : next.optString("afterTime12", "");
+        String after = "";
+        if (!afterLabel.isEmpty()) {
+            after = "then " + afterLabel + (afterClock.isEmpty() ? "" : "  ·  " + afterClock);
+        }
+        v.setTextViewText(R.id.widget_after, after);
 
-        attachQuests(v, m);
+        // ---- how far through the current routine we are -----------------
+        int pct = 0;
+        if (next != null && "now".equals(state)) {
+            long start = next.optLong("startMs", now);
+            long end = next.optLong("endMs", now);
+            if (end > start) {
+                pct = (int) Math.max(0L, Math.min(100L, Math.round((now - start) * 100.0 / (end - start))));
+            }
+        } else if (next == null && total > 0) {
+            pct = 100;
+        }
+        v.setProgressBar(R.id.widget_progress, 100, pct, false);
+
+        // ---- the corner: how many of the day are done -------------------
+        v.setTextViewText(R.id.widget_count, total > 0 ? doneN + "/" + total : "");
+
+        // ---- the tick: present only when it can do something ------------
+        if (next == null) {
+            v.setViewVisibility(R.id.widget_tick, View.GONE);
+        } else {
+            v.setViewVisibility(R.id.widget_tick, View.VISIBLE);
+            Intent ci = new Intent(context, CompleteReceiver.class);
+            ci.setAction(CompleteReceiver.ACTION_COMPLETE);
+            ci.putExtra("id", next.optString("id", ""));
+            ci.putExtra("day", m.optString("day", ""));
+            ci.putExtra("already", doneToday);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            v.setOnClickPendingIntent(R.id.widget_tick, PendingIntent.getBroadcast(
+                    context, next.optString("id", "w").hashCode(), ci, flags));
+        }
         return v;
     }
 
-    /** v84: the corner readout, and nothing else.
-     *
-     *  There used to be a ListView here, filled by a RemoteViewsService. That
-     *  is a SECOND refresh path -- the launcher asks the service for rows at
-     *  its own pace while this class rewrites the headline, and the two can
-     *  disagree in the middle of a redraw. That is what glitched. One writer,
-     *  one redraw: the count of what is left rides in the corner instead. */
-    private static void attachQuests(RemoteViews v, JSONObject m) {
-        JSONArray q = m.optJSONArray("quests");
-        int left = 0;
-        if (q != null) {
-            for (int i = 0; i < q.length(); i++) {
-                JSONObject o = q.optJSONObject(i);
-                if (o != null && !o.optBoolean("done", false)) left++;
-            }
-        }
-        int doneN = m.optInt("done", 0);
-        int total = m.optInt("total", 0);
-        String corner = total > 0 ? doneN + "/" + total : "";
-        if (left > 0) corner = corner.isEmpty() ? left + "q" : corner + "  ·  " + left + "q";
-        v.setTextViewText(R.id.widget_count, corner);
+    /** "1h 20m", "45m" -- never a raw millisecond count. */
+    static String span(long ms) {
+        long mins = Math.max(0L, (ms + 59999L) / 60000L);
+        if (mins < 60) return mins + "m";
+        return (mins / 60) + "h " + (mins % 60) + "m";
     }
 
     /** The panel tap: open tasks.sh, the same way the launcher would. */

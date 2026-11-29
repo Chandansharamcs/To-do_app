@@ -5,10 +5,10 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_bg"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp"
-    android:paddingTop="13dp"
-    android:paddingBottom="11dp">
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,15 +17,15 @@
         android:baselineAligned="true">
 
         <TextView
-            android:id="@+id/widget_headline"
+            android:id="@+id/widget_state"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="#99113A4A"
-            android:text="tasks.sh" />
+            android:textColor="#CC1B2A35"
+            android:text="" />
 
         <TextView
             android:id="@+id/widget_count"
@@ -33,44 +33,38 @@
             android:layout_height="wrap_content"
             android:textSize="11sp"
             android:maxLines="1"
-            android:textColor="#801E2A33"
+            android:textColor="#991B2A35"
             android:text="" />
     </LinearLayout>
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/widget_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingTop="7dp">
+        android:textSize="23sp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:paddingTop="8dp"
+        android:textColor="#FF121A21"
+        android:text="" />
 
-        <TextView
-            android:id="@+id/widget_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="21sp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textColor="#FF1E2A33"
-            android:text="-" />
-
-        <TextView
-            android:id="@+id/widget_sub"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:paddingTop="3dp"
-            android:textColor="#B3263A46"
-            android:text="" />
-    </LinearLayout>
+    <TextView
+        android:id="@+id/widget_meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:paddingTop="3dp"
+        android:textColor="#B3121A21"
+        android:text="" />
 
     <ProgressBar
         android:id="@+id/widget_progress"
         style="@android:style/Widget.Material.ProgressBar.Horizontal"
         android:layout_width="match_parent"
         android:layout_height="4dp"
-        android:layout_marginTop="9dp"
+        android:layout_marginTop="10dp"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/widget_bar" />
@@ -79,8 +73,19 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="end"
-        android:layout_marginTop="7dp">
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp">
+
+        <TextView
+            android:id="@+id/widget_after"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="11sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="#991B2A35"
+            android:text="" />
 
         <ImageView
             android:id="@+id/widget_tick"

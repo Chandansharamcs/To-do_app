@@ -1533,6 +1533,58 @@ a successful completion.
 
 ## Changelog
 
+**2026-10-20 — `tasksh-v88`**
+
+Six changes he asked for in one release, each one its own step. Nothing here
+was inferred: the dock shape, the white widget, and the year of squares were
+all his calls.
+
+- **The glass came off the nav bar.** 5.31.0 wrapped the floating dock in a
+  blurred, rimmed, sheened pane. The dock shape stays — `margin: 0 10px`,
+  radius 22, hovering over the content — but the fill is now `var(--panel)`
+  with a plain `var(--track)` border, the active tab is a `var(--track)` pill,
+  and there is no `backdrop-filter` anywhere on it. The `::before`/`::after`
+  layers that made the rim and the sheen are set to `content: none`, so the
+  old rule cannot leak back in through a theme.
+
+- **The grey wash is gone from the cards.** 5.31.0 mixed every card surface 4%
+  white so lists would read as raised. He called it a grey shade, and on the
+  dark terminal it turned near-black panels muddy. Cards are `var(--panel)`,
+  full stop; the test asserting no `color-mix()` in that block is what keeps
+  the next tidy-up from reintroducing it.
+
+- **The widget shows four things, on white.** It was a blue panel with a quest
+  list under it. Now it is a translucent white pane (`#8CFFFFFF` to
+  `#66FFFFFF`, 1dp white rim) with dark text: the state line, the routine
+  name, the start time and length, the next routine, one progress bar, and a
+  corner count of what is done. The progress bar is the elapsed share of the
+  CURRENT routine, so it moves while you are inside one instead of sitting at
+  zero all day. The "next" routine is resolved in `widgetModel()` as
+  `afterLabel`/`afterTime12` rather than searched for in Java, because a second
+  place deciding what comes next is how the widget and the app start
+  disagreeing. `attachQuests` is deleted outright.
+
+- **App limits are gone.** The card, the screen, `AppLimitsRow`, `limitsStatus`
+  and all twenty `.limits-*` rules were removed. It was, in his words, utterly
+  useless: it reported what other apps were set to on a phone whose limits he
+  had already set there. Its slot in the tools grid is taken by the new tool.
+
+- **Memory motivation.** A textarea for a note or a quote to your future self,
+  up to 600 characters; saved entries keep `{ id, at, text }` in
+  `localStorage "tasksh.memory.v1"` and are listed newest first, with the date
+  and time they were written, deleted on the second tap like everything else in
+  the app. Under the list is the year: **365 squares**, one per day, lit on the
+  days a message exists. A day is decided by `memoryDay()`, which uses the same
+  03:00 IST rollover as `getISTDateString()`, so a note written at 1am belongs
+  to the night you were still awake for and the lit square never lands a day
+  off. A full year rather than a month grid because the question is "am I
+  keeping this up", and thirty days cannot answer it.
+
+Verified: `npm test` clean across all suites, `widget` 59, `native` 45,
+`sight` 38; the tool was driven in a real browser (two messages written, two
+squares lit, count label `1 day`), the widget render was checked over a
+wallpaper, and the app builds and packages.
+
 **2026-10-20 — `tasksh-v87`**
 
 His shade showed two routines he does not have, wearing the colourful launcher
