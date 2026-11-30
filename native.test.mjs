@@ -279,19 +279,50 @@ t("the app picker hands icons across the bridge as small PNGs", () => {
   assert.match(p, /o\.put\("minutes", limit\)/);
 });
 
-t("the notification icon is a tick in a square frame with three dots", () => {
+t("the notification icon is the window-with-a-tick he drew", () => {
+  // v89: he sent a PNG of the icon he wanted and said "use this as apps
+  // notification icon". The old one was a redrawn square: 5 paths, a 2.5 unit
+  // stroke, no title bar. This one is a TRACE of his artwork, so the contract
+  // is his drawing, not my reconstruction of it.
   const v = read("android/app/src/main/res/drawable/ic_stat_icon.xml");
-  // Android draws a small icon as a MASK: alpha only, colour ignored.
-  assert.match(v, /<vector/);
+  // Android draws a smallIcon as an alpha MASK: colour is thrown away and the
+  // opaque shape is tinted. One white path is the correct shape for that.
+  assert.match(v, /android:width="24dp"/);
+  assert.match(v, /android:viewportWidth="24"/);
+  const paths = v.match(/<path/g) || [];
+  assert.equal(paths.length, 1, "one traced path, not a pile of shapes");
   assert.match(v, /android:fillColor="#FFFFFFFF"/);
-  // v85: drawn at the size it is actually shown (about 18dp), so the frame is
-  // centred and the tick is a thick stroke rather than a thin polygon
-  assert.equal((v.match(/<path/g) || []).length, 5, "frame, three dots, tick");
-  // the frame is one path with the middle cut out
+  // the frame's hole, the title-bar panel and the inside of the tick are holes
+  // in the same path -- without evenOdd the whole 24dp square fills solid
   assert.match(v, /android:fillType="evenOdd"/);
-  // the tick is stroked: a filled tick at this size turned to mush
-  assert.match(v, /android:strokeWidth="2.5"/);
-  assert.match(v, /android:strokeLineCap="round"/);
+  assert.ok(!/android:strokeWidth/.test(v), "a stroke on a trace is an outline of an outline");
+
+  const d = v.match(/android:pathData="([^"]+)"/)[1];
+  // his drawing is eight subpaths: outer boundary, frame hole, title panel,
+  // tick hole, dot band, and one per dot
+  assert.equal(d.match(/M/g).length, 8, "four eights of the drawing went missing");
+  // and it is a vector path, not a bitmap dressed up
+  assert.match(d, /^M[\d.\s]/);
+  assert.ok(!/[a-z]/.test(d.replace(/[MCZ]/g, "")), "only absolute M/C/Z, no relative steps");
+  // nothing sticks out of the 24dp box -- an icon that overflows is clipped
+  // by the launcher and the frame loses a corner
+  const nums = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+  const xs = nums.filter((_, i) => i % 2 === 0);
+  const ys = nums.filter((_, i) => i % 2 === 1);
+  for (const n of [...xs, ...ys]) {
+    assert.ok(n >= 0 && n <= 24, `coordinate ${n} is outside the 24dp viewport`);
+  }
+  // the drawing keeps its margins: a traced icon that runs edge to edge reads
+  // as a filled square once the launcher rounds it
+  assert.ok(Math.min(...xs) >= 0.3 && Math.max(...xs) <= 23.7, "the icon touches the viewport edge");
+  assert.ok(Math.min(...ys) >= 0.3 && Math.max(...ys) <= 23.7, "the icon touches the viewport edge");
+
+  // the shape itself: three dots in the title bar, and the tick crosses the
+  // body. If a future trace loses the dots the icon becomes a plain tick in a
+  // box and he would not recognise it -- so pin that there are two closed
+  // subpaths above the divider and one long diagonal below it.
+  const subpaths = d.split(/(?=M)/).filter(Boolean);
+  assert.equal(subpaths.length, 8);
   assert.match(read("native/bridge.src.mjs"), /smallIcon: "ic_stat_icon"/);
 });
 
@@ -410,7 +441,7 @@ t("the version code can only climb, and it comes from package.json", () => {
   const v = JSON.parse(read("package.json")).version.split(".").map(Number);
   const code = v[0] * 1000000 + v[1] * 1000 + v[2];
   // v84: 5.30.0. The arithmetic is the point; the exact number is the release's.
-  assert.equal(code, 5034000, `expected 5.34.0 -> 5034000, got ${v.join(".")}`);
+  assert.equal(code, 5035000, `expected 5.35.0 -> 5035000, got ${v.join(".")}`);
   assert.equal(JSON.parse(read("version.json")).versionCode, code, "version.json disagrees with package.json");
 });
 

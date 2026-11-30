@@ -1533,6 +1533,39 @@ a successful completion.
 
 ## Changelog
 
+**2026-10-20 — `tasksh-v89`**
+
+He sent the notification icon he wanted and one line: use this as apps
+notification icon. The old icon was a redrawn square -- a frame, three dots and
+a thick stroke tick, assembled by hand.
+
+- **It is traced, not redrawn.** His file is 417x420 px, so 24 units at 17.4 px
+  per unit. Hand-fitting the tick to that measurement produced a vertex a third
+  of a unit low and a long arm three degrees off: close enough to look like the
+  icon was rendered badly rather than to look like his drawing. The artwork was
+  therefore traced (marching-squares at 32x, corners kept, curve-fit to 2206
+  characters) and the whole trace is checked against his PNG at 90% IoU before
+  it went in. Eight subpaths: outer boundary, the hole that makes the frame a
+  frame, the title-bar panel, the inside of the tick, the dot band and the
+  three dots.
+
+- **One path with `evenOdd`, white, no stroke.** Android draws a `smallIcon` as
+  an alpha mask -- the colour is thrown away and the opaque shape is tinted --
+  so a single white fill is what it wants. A stroke would be an outline of an
+  outline, and without `evenOdd` the frame and the title bar fill solid.
+
+- **The shade is emptied once on this upgrade.** A notification keeps the icon
+  it was born with, so every routine alarm already sitting in his tray would
+  have kept showing the old icon and looked like the change had failed. That is
+  the v87 lesson, and the once-per-version tray clear already handles it --
+  clearing the tray, not cancelling alarms, is the only thing that can.
+
+Verified: the vector was rasterised out of the shipped XML at 24, 48 and 72px
+over the shade colour; the dots and the tick hold and the frame stays a frame.
+`native.test.mjs` now pins the trace (one path, eight subpaths, every
+coordinate inside 24 units, margins of at least 0.3) instead of the old
+five-path drawing. `npm test` is clean.
+
 **2026-10-20 — `tasksh-v88`**
 
 Six changes he asked for in one release, each one its own step. Nothing here

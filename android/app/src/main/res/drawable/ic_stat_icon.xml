@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v89: he drew the notification icon and asked for it: a window with three
+     dots in the title bar, a rule under them, and one big tick in the body.
+
+     It is a TRACE of the artwork, not a redrawing of it. The PNG he sent is
+     417x420 px, which is 24 units at 17.4 px per unit; a trace keeps the
+     proportions, the 1.4 unit rule, the 2.4 unit dots and the 1 unit tick
+     exactly where he put them. Redrawing it by hand got the tick's vertex a
+     third of a unit low and the long arm 3 degrees off, which reads as
+     nearly his icon and invites a second round of this, so it is traced.
+
+     One path, fill-rule evenOdd: the outer boundary, the holes that make the
+     frame a frame, the title-bar panel, the three dots and the inside of the tick
+     are all subpaths of the same shape. Android draws a smallIcon as an alpha
+     MASK: it throws the colour away and tints what is opaque. So a single
+     white fill is correct, and a stroke here would be an outline of an
+     outline. Rendered at 24dp it holds; the dots survive down to 18dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -8,23 +24,5 @@
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M6.90,2.40L16.70,2.40A4.50,4.50 0 0 1,21.20 6.90L21.20,16.70A4.50,4.50 0 0 1,16.70 21.20L6.90,21.20A4.50,4.50 0 0 1,2.40 16.70L2.40,6.90A4.50,4.50 0 0 1,6.90 2.40ZM6.90,4.40L16.70,4.40A2.50,2.50 0 0 1,19.20 6.90L19.20,16.70A2.50,2.50 0 0 1,16.70 19.20L6.90,19.20A2.50,2.50 0 0 1,4.40 16.70L4.40,6.90A2.50,2.50 0 0 1,6.90 4.40Z" />
-
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M6.45,7.6a1.45,1.45 0 1 1,2.9 0a1.45,1.45 0 1 1,-2.9 0z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M9.55,7.6a1.45,1.45 0 1 1,2.9 0a1.45,1.45 0 1 1,-2.9 0z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12.65,7.6a1.45,1.45 0 1 1,2.9 0a1.45,1.45 0 1 1,-2.9 0z" />
-
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M8.2,13.4 L11.4,16.6 L17.0,10.9" />
+        android:pathData="M3.12 23.49 C3.02 23.44 2.76 23.31 2.56 23.21 C1.72 22.81 1.10 22.22 0.78 21.53 C0.74 21.42 0.63 21.20 0.54 21.03 L0.40 20.73 L0.40 12.00 C0.40 4.22 0.41 3.26 0.45 3.22 C0.47 3.19 0.55 3.02 0.64 2.84 C1.12 1.74 1.84 1.03 2.87 0.66 C3.04 0.59 3.24 0.52 3.32 0.47 L3.46 0.40 L11.95 0.40 C17.23 0.40 20.44 0.41 20.46 0.43 C20.48 0.45 20.66 0.52 20.85 0.59 C21.95 1.01 22.60 1.60 23.04 2.54 C23.12 2.71 23.24 2.95 23.30 3.09 L23.42 3.33 L23.42 12.01 C23.42 20.40 23.42 20.70 23.36 20.78 C23.33 20.82 23.25 20.97 23.20 21.13 C22.74 22.21 22.01 22.94 20.95 23.36 C20.82 23.41 20.65 23.48 20.57 23.52 L20.43 23.60 L11.87 23.59 L3.33 23.59 L3.12 23.49 Z M19.73 22.63 C20.89 22.52 21.71 21.96 22.17 20.98 C22.50 20.29 22.49 20.53 22.48 13.03 L22.48 6.70 L22.41 6.61 C22.26 6.40 23.28 6.42 11.90 6.42 C0.53 6.42 1.51 6.40 1.40 6.61 C1.31 6.76 1.32 19.87 1.40 20.29 C1.66 21.65 2.65 22.50 4.18 22.65 C4.47 22.68 19.45 22.66 19.73 22.63 Z M10.26 19.94 C9.66 19.78 9.44 19.60 7.41 17.56 C5.92 16.06 5.65 15.75 5.48 15.40 C4.75 13.86 6.22 12.14 7.91 12.57 C8.47 12.70 8.69 12.88 9.83 14.01 C11.07 15.25 10.53 15.49 13.71 12.30 C15.11 10.89 16.35 9.67 16.45 9.60 C18.43 8.09 20.72 10.51 19.11 12.40 C18.85 12.70 12.10 19.44 11.91 19.59 C11.44 19.95 10.81 20.08 10.26 19.94 Z M10.92 19.10 C11.34 19.03 11.16 19.20 14.96 15.40 C16.88 13.49 18.51 11.84 18.58 11.75 C19.30 10.80 18.30 9.58 17.21 10.11 C17.08 10.17 16.58 10.65 14.14 13.08 C12.10 15.11 11.20 15.99 11.12 16.03 C10.81 16.16 10.79 16.15 9.08 14.45 C8.04 13.44 7.85 13.32 7.30 13.36 C6.53 13.40 5.96 14.21 6.21 14.91 C6.34 15.26 6.48 15.42 8.26 17.18 C10.11 19.01 10.14 19.04 10.47 19.10 C10.70 19.13 10.70 19.13 10.92 19.10 Z M22.27 5.54 C22.48 5.45 22.55 4.76 22.43 3.91 C22.24 2.45 21.34 1.57 19.85 1.38 C19.29 1.31 4.20 1.33 3.80 1.40 C2.76 1.59 1.94 2.21 1.58 3.10 C1.25 3.92 1.23 5.41 1.55 5.54 C1.69 5.61 22.11 5.61 22.27 5.54 Z M3.85 4.64 C3.31 4.47 2.94 3.91 3.04 3.38 C3.28 2.08 5.08 2.07 5.32 3.37 C5.47 4.16 4.64 4.89 3.85 4.64 Z M6.98 4.65 C6.14 4.38 5.85 3.38 6.42 2.76 C7.25 1.86 8.72 2.63 8.42 3.80 C8.26 4.43 7.57 4.83 6.98 4.65 Z M10.18 4.65 C9.28 4.35 9.03 3.30 9.71 2.68 C10.70 1.77 12.23 3.00 11.51 4.13 C11.23 4.56 10.63 4.79 10.18 4.65 Z" />
 </vector>
