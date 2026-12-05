@@ -29,4 +29,33 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: node weekly-review.spec.mjs
+      - name: Weekly review browser smoke
+        run: |
+          set -o pipefail
+          node weekly-review.spec.mjs 2>&1 | tee browser-test.log || {
+            echo "::error::Browser smoke failed: $(tail -15 browser-test.log | tr '\n' ' ')"
+            { echo '### Browser smoke failure'; echo '\`\`\`'; tail -80 browser-test.log; echo '\`\`\`'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm run app:sync
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-pr
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

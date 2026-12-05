@@ -5,4 +5,6 @@
     <string name="package_name">sh.tasks.app</string>
     <string name="custom_url_scheme">sh.tasks.app</string>
     <string name="widget_description">The routine you are in or the next one, with a countdown and a tick that does not open the app.</string>
+    <string name="shortcut_quick_capture">Add a task</string>
+    <string name="shortcut_quick_capture_long">Quickly add a task to inventory</string>
 </resources>

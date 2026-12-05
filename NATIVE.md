@@ -14,9 +14,9 @@ index.html + bundle.js + bridge.js →  app-web/ → Capacitor → tasksh.apk
 
 | | PWA | app |
 |---|---|---|
-| 03:00 night check fires by itself | ✗ settles on next open | ✓ exact alarm, `allowWhileIdle` |
+| 03:00 night check | settles on next open | schedules a notification; JS settles on resume |
 | routine reminder at 06:30 | ✗ web push needs a server, iOS needs an install | ✓ local notification, offline |
-| storage survives "clear site data" | ✗ best-effort | ✓ JSON snapshot in app Documents |
+| recovery | export or cloud backup | export or cloud backup; no automatic local snapshot |
 | share a paragraph into `sight` | ✗ | ✓ share sheet |
 | settle on resume instead of a 30 s poll | ✗ | ✓ `appStateChange` |
 | a home-screen widget with a working ✓ | ✗ (no web widgets on iOS, none on Android web) | ✓ `RemoteViews` + one-minute alarm |
@@ -187,9 +187,11 @@ is expected, not a bug.
 4. Only after you can see your quests and streaks: stop using the PWA as the
    daily driver. Two apps writing two buckets is how a month disappears.
 
-If the cloud link fails, the app has a second net: the bridge keeps a JSON
-snapshot in the app's Documents folder on every settle (`tasksh-snapshot.json`).
-`window.taskshNative.restoreSnapshot()` in a WebView console will read it back.
+The bridge exposes manual snapshot methods, but the app does **not** currently
+create or restore these snapshots automatically. Do not rely on them as a
+backup. Export and verify a backup or configure cloud recovery before updating
+or clearing app data. A manual snapshot can contain API keys; treat it as
+sensitive.
 
 ---
 
@@ -216,3 +218,24 @@ snapshot in the app's Documents folder on every settle (`tasksh-snapshot.json`).
   bridge does nothing there, by design.
 - **TWA/Bubblewrap.** Ten minutes to build, but it is still a web page in a
   Chrome frame — it cannot fire the 03:00 alarm, which is the whole point.
+
+## Android verification checklist
+
+A debug APK is for testing, not a guaranteed in-place upgrade of a release APK:
+Android requires matching signing certificates and a non-decreasing version code.
+Back up data first. On a real device, test a signed upgrade separately.
+
+- Long-press the launcher icon and choose **Add a task**. Save a task, close
+  and reopen; repeat while the app is already open. It adds to inventory, not
+  automatically to today's draw. Existing drafts are not submitted for you.
+- Export a backup and restore it on a separate test install; check quests,
+  routines, history, the weekly plan and cloud recovery. Test a malformed file
+  and a full-storage failure without overwriting your only copy.
+- Grant notifications and exact-alarm permission where the OS offers them;
+  use the in-app test and verify routine delivery before and after reboot,
+  with battery optimization on. Device/OS policies may delay delivery. A
+  notification does not run the JavaScript night settlement in the background.
+- Upgrade a signed release in place, reopen it and verify data and schedules.
+  Keep the signing key safe; uninstalling may delete local data.
+
+These are device checks, not guarantees from the JavaScript test suite.

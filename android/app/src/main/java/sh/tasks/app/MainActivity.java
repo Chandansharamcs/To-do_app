@@ -63,7 +63,13 @@ public class MainActivity extends BridgeActivity {
         // singleTask means a second share arrives here, not in onCreate. Hand it
         // to the Activity so SharePlugin.getShared() sees the new intent rather
         // than the one the app was launched with.
-        super.onNewIntent(intent);
         setIntent(intent);
+        super.onNewIntent(intent);
+        // An already-foreground activity may not emit a resume event. Notify
+        // the web layer as well; the plugin consumes the intent exactly once.
+        if ("sh.tasks.app.QUICK_CAPTURE".equals(intent.getAction()) && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "window.dispatchEvent(new Event('tasksh-quick-capture'))", null);
+        }
     }
 }

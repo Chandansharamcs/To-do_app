@@ -36,6 +36,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
             <!-- v76: share a paragraph from any app straight into tasks.sh.
                  bridge.src.mjs reads the incoming text and hands it to sight. -->
             <intent-filter>

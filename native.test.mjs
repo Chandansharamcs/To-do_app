@@ -448,7 +448,8 @@ t("the version code can only climb, and it comes from package.json", () => {
 t("the snapshot is scoped to the app's own keys and nothing else", () => {
   const b = read("native/bridge.src.mjs");
   assert.match(b, /if \(k && k\.startsWith\("tasksh\."\)\)/);
-  assert.match(b, /if \(!k\.startsWith\("tasksh\."\)\) continue;/);
+  assert.match(b, /validateBackupStore\(snap\.data\)/);
+  assert.match(b, /restoreBackupStore\(localStorage, entries\)/);
 });
 
 t("the manifest asks for the permissions the alarm needs, and no more", () => {
@@ -471,6 +472,20 @@ t("the app keeps its own icon and name", () => {
   assert.match(read("android/app/src/main/res/values/strings.xml"), /<string name="app_name">tasks\.sh<\/string>/);
   assert.ok(existsSync(join(here, "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")));
   assert.ok(existsSync(join(here, "android/app/src/main/res/drawable/ic_stat_icon.xml")));
+});
+
+t("Android quick capture is a non-destructive, once-consumed launcher shortcut", () => {
+  const xml = read("android/app/src/main/res/xml/shortcuts.xml");
+  const manifest = read("android/app/src/main/AndroidManifest.xml");
+  const java = read("android/app/src/main/java/sh/tasks/app/SharePlugin.java");
+  const main = read("android/app/src/main/java/sh/tasks/app/MainActivity.java");
+  assert.match(xml, /sh\.tasks\.app\.QUICK_CAPTURE/);
+  assert.match(manifest, /android\.app\.shortcuts/);
+  assert.match(java, /takeQuickCapture/);
+  assert.match(java, /intent\.setAction\(null\)/);
+  assert.match(main, /tasksh-quick-capture/);
+  assert.match(SRC, /quickCapture=\{quickCapture\}/);
+  assert.match(SRC, /captureInput\.current\?\.focus\(\)/);
 });
 
 // ---------------------------------------------------------------- build ----

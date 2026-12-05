@@ -19,7 +19,7 @@
 ![esbuild](https://img.shields.io/badge/esbuild-bundled-F5A623?style=flat-square&labelColor=0B0D10)
 ![Backend](https://img.shields.io/badge/backend-none%20(localStorage)-7EE787?style=flat-square&labelColor=0B0D10)
 ![Push](https://img.shields.io/badge/push-Cloudflare%20Worker-F778BA?style=flat-square&labelColor=0B0D10)
-![Cache](https://img.shields.io/badge/sw%20cache-tasksh--v91-8B9CF7?style=flat-square&labelColor=0B0D10)
+![Cache](https://img.shields.io/badge/sw%20cache-tasksh--v92-8B9CF7?style=flat-square&labelColor=0B0D10)
 
 **[Live app](https://chandansharamcs.github.io/To-do_app/)** · [Design system](DESIGN.md) · [Architecture](HANDOFF.md) · [Agent guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 

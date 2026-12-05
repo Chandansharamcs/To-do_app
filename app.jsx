@@ -7468,8 +7468,15 @@ function DailyTagPicker({ tags, picked, onToggle, onSuggest }) {
 }
 
 function DailyView({ inventory, setInventory, daily, setDaily, routines, onReward, onComplete,
-                     coins = 0, tags = DEFAULT_TAGS }) {
+                     coins = 0, tags = DEFAULT_TAGS, quickCapture = 0, onCaptureHandled }) {
   const [text, setText] = useState("");
+  const captureInput = useRef(null);
+  useEffect(() => {
+    if (!quickCapture) return;
+    captureInput.current?.scrollIntoView({ block: "center" });
+    captureInput.current?.focus();
+    if (onCaptureHandled) onCaptureHandled();
+  }, [quickCapture, onCaptureHandled]);
   const [diff, setDiff] = useState("mid");
   const [pick, setPick] = useState([]);
   const [flash, triggerFlash] = useFlash();
@@ -7685,6 +7692,7 @@ function DailyView({ inventory, setInventory, daily, setDaily, routines, onRewar
         <input
           type="text"
           placeholder="something you might do..."
+          ref={captureInput}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
@@ -17293,6 +17301,7 @@ function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits
 
 function TodoApp() {
   const [tab, setTab] = useState("today");
+  const [quickCapture, setQuickCapture] = useState(0);
   // v64: Ctrl+K / Cmd+K opens the palette. Escape closes it. Registered once,
   // on the window, so it works from any tab and from inside an input.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -17439,6 +17448,21 @@ function TodoApp() {
       }));
     },
   }), [presetState, setRoutines]);
+
+  // Launcher shortcut: consume once on cold start, resume, or an intent sent
+  // to an already-visible activity. No task is created until the user saves it.
+  useEffect(() => {
+    const n = nativeShell();
+    if (!n || !n.takeQuickCapture) return undefined;
+    let active = true;
+    const take = () => n.takeQuickCapture().then((requested) => {
+      if (active && requested) { setTab("tasks"); setQuickCapture((value) => value + 1); }
+    }).catch(() => {});
+    take();
+    window.addEventListener("tasksh-quick-capture", take);
+    const stop = n.onResume ? n.onResume(take) : null;
+    return () => { active = false; window.removeEventListener("tasksh-quick-capture", take); if (typeof stop === "function") stop(); };
+  }, []);
 
   // v77: a paragraph shared from another app (Android only). Read once on
   // mount; the bridge clears the intent so a resume cannot replay it.
@@ -24682,6 +24706,8 @@ pet, wallet and themes are always included.
           />
         ) : tab === "tasks" ? (
           <DailyView
+            quickCapture={quickCapture}
+            onCaptureHandled={() => setQuickCapture(0)}
             inventory={inventory}
             setInventory={setInventory}
             daily={daily}

@@ -13,7 +13,7 @@
 //      nightly settle for 03:01 with a silent notification whose only job is to
 //      wake the app, and settles on resume.
 //   2. DURABLE STORAGE. localStorage in a WebView can be cleared with app data.
-//      Every snapshot is mirrored to the app's private Documents dir as JSON.
+//      A manual snapshot can be written to app Documents as JSON.
 //   3. RESUMING. `appStateChange` fires before anything renders, so the settle
 //      runs on the way back in instead of on a 30s poll.
 //   4. SHARING IN. Text shared to tasks.sh from another app lands in `sight`.
@@ -25,6 +25,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
+import { validateBackupStore, restoreBackupStore } from "../src/backup.mjs";
 
 /** The Java plugin in android/app/src/main/java/sh/tasks/app/SharePlugin.java.
  *  It is the half of share-in that Capacitor does not provide. */
@@ -86,20 +87,19 @@ async function readSnapshot() {
 async function restoreSnapshot() {
   const snap = await readSnapshot();
   if (!snap) return { ok: false, keys: 0 };
-  let n = 0;
-  for (const [k, v] of Object.entries(snap.data || {})) {
-    if (!k.startsWith("tasksh.")) continue;
-    try { localStorage.setItem(k, v); n++; } catch { /* quota */ }
+  try {
+    const entries = validateBackupStore(snap.data);
+    const keys = restoreBackupStore(localStorage, entries);
+    return { ok: true, keys, at: snap.at };
+  } catch (e) {
+    return { ok: false, keys: 0, error: String(e && e.message || e) };
   }
-  return { ok: n > 0, keys: n, at: snap.at };
 }
 
 /** The nightly wake-up.
  *
- *  Not a reminder: a silent notification at 03:01 whose tap/resume path runs
- *  the settle. allowWhileIdle is what makes it survive Doze -- without it
- *  Android batches it into the next maintenance window and "every night" turns
- *  back into "whenever I open it".
+ *  The notification does not run JavaScript by itself. The settle runs when
+ *  the app resumes; delivery timing depends on OS permissions and Doze policy.
  */
 async function scheduleNight(hour = 3, minute = 1) {
   try {
@@ -401,8 +401,19 @@ async function scheduleRoutine(r, id) {
 }
 
 function onResume(cb) {
-  App.addListener("appStateChange", ({ isActive }) => { if (isActive) cb(); });
-  return () => App.removeAllListeners();
+  // Each subscriber owns its listener; removing all listeners silenced other
+  // features when a single component unmounted.
+  let disposed = false;
+  let handle;
+  App.addListener("appStateChange", ({ isActive }) => { if (!disposed && isActive) cb(); })
+    .then((h) => { handle = h; if (disposed) h.remove(); })
+    .catch(() => {});
+  return () => { disposed = true; if (handle) handle.remove(); };
+}
+
+async function takeQuickCapture() {
+  try { const result = await Share.takeQuickCapture(); return !!(result && result.requested); }
+  catch { return false; }
 }
 
 /** Text shared to tasks.sh from another app, if any. Consumed once: the Java
@@ -435,7 +446,7 @@ window.taskshNative = {
   notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray,
   bundleInfo, bundleDownload, bundleClear,
   blockStatus, blockOpen, blockSave, blockUsage, blockResolve, blockApps,
-  onResume, takeSharedText,
+  onResume, takeSharedText, takeQuickCapture,
 };
 
 /** v82: a one-call health check. The app shows this string verbatim when
