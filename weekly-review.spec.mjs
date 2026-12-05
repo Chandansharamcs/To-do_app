@@ -10,8 +10,9 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.json': '
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname;
-    const body = await readFile(join(root, path === '/' ? 'index.html' : path));
-    res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream' });
+    const file = path === '/' ? 'index.html' : path;
+    const body = await readFile(join(root, file));
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' });
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
 });
