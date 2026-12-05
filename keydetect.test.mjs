@@ -234,7 +234,7 @@ test("deviceId is never exported or restored", () => {
   assert.ok(/collectStore\(true, \[STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD\]\)/.test(APP),
     "the cloud snapshot copies the device id or its own recovery code");
   const imp = APP.slice(APP.indexOf("const handleImportFile"), APP.indexOf("const handleImportFile") + 3000);
-  assert.ok(/STORAGE_KEY_DEVICE_ID\) continue/.test(imp), "import overwrites the device id");
+  assert.ok(/validateBackupStore\(parsed.store, \[STORAGE_KEY_DEVICE_ID\]\)/.test(imp), "import overwrites the device id");
 });
 
 // ------------------------------------------------------------- XP + levels --

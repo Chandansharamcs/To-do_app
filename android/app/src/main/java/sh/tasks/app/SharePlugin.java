@@ -24,6 +24,19 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class SharePlugin extends Plugin {
 
     @PluginMethod
+    public void takeQuickCapture(PluginCall call) {
+        Intent intent = getActivity().getIntent();
+        boolean requested = intent != null && "sh.tasks.app.QUICK_CAPTURE".equals(intent.getAction());
+        if (requested) {
+            intent.setAction(null);
+            getActivity().setIntent(intent);
+        }
+        JSObject result = new JSObject();
+        result.put("requested", requested);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void getShared(PluginCall call) {
         JSObject ret = new JSObject();
         Intent intent = getActivity().getIntent();

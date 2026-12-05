@@ -9,6 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { validateBackupStore, restoreBackupStore } from "./src/backup.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -62,9 +63,9 @@ const NAMES = [
   "decideUpdateAction", "isTyping", "fmtAgo", "fmtSize",
 ];
 
-const M = new Function(
+const M = new Function("validateBackupStore", "restoreBackupStore",
   [...NAMES.map(slice), `return {${NAMES.join(",")}};`].join("\n\n")
-)();
+)(validateBackupStore, restoreBackupStore);
 
 // localStorage stand-in: index-ordered like the real one, because
 // collectStore walks it by index rather than by Object.keys.
@@ -224,7 +225,7 @@ T("an unknown format is named as such", async () => {
 // ---- what actually gets backed up -----------------------------------------
 
 const SAMPLE = {
-  "tasksh.habits.v1": "[1]",
+  "tasksh.habits.v1": "[{\"id\":1}]",
   "tasksh.routines.v1": "[2]",
   "tasksh.aikey.v1": "AQ.secret",
   "tasksh.aikeys.v1": "[\"AQ.secret2\"]",
@@ -268,15 +269,37 @@ T("restore writes the data back but not identity or credentials", () => {
   const ls = fakeLS({});
   globalThis.localStorage = ls;
   const written = M.applyRestoredStore({
-    "tasksh.habits.v1": "[1]",
+    "tasksh.habits.v1": "[{\"id\":1}]",
     "tasksh.deviceid.v1": "dev_from_old_phone",
     "tasksh.cloud.v1": "{}",
     "junk": "x",
   });
   assert.equal(written, 1);
-  assert.equal(ls.getItem("tasksh.habits.v1"), "[1]");
+  assert.equal(ls.getItem("tasksh.habits.v1"), '[{"id":1}]');
   assert.equal(ls.getItem("tasksh.deviceid.v1"), null);
   assert.equal(ls.getItem("tasksh.cloud.v1"), null);
+});
+
+T("cloud restore validates before changing data or recovery config", () => {
+  const ls = fakeLS({ "tasksh.habits.v1": '[{"id":1}]', "tasksh.cloud.v1": '{"id":"old"}' });
+  globalThis.localStorage = ls;
+  assert.throws(() => M.applyRestoredStore({ "tasksh.habits.v1": "broken" }, { id: "new" }));
+  assert.equal(ls.getItem("tasksh.habits.v1"), '[{"id":1}]');
+  assert.equal(ls.getItem("tasksh.cloud.v1"), '{"id":"old"}');
+});
+
+T("cloud recovery config is rolled back together with restored data", () => {
+  const ls = fakeLS({ "tasksh.habits.v1": '[{"id":1}]', "tasksh.cloud.v1": '{"id":"old"}' });
+  const original = ls.setItem;
+  let failed = false;
+  ls.setItem = (k, v) => {
+    if (k === "tasksh.cloud.v1" && !failed) { failed = true; throw new Error("quota"); }
+    original(k, v);
+  };
+  globalThis.localStorage = ls;
+  assert.throws(() => M.applyRestoredStore({ "tasksh.habits.v1": '[{"id":2}]' }, { id: "new" }), /previous data restored/);
+  assert.equal(ls.getItem("tasksh.habits.v1"), '[{"id":1}]');
+  assert.equal(ls.getItem("tasksh.cloud.v1"), '{"id":"old"}');
 });
 
 // ---- update decision -------------------------------------------------------

@@ -1,3 +1,6 @@
+import TodayDayRack from "./src/TodayDayRack.jsx";
+import WeeklyReview from "./src/WeeklyReview.jsx";
+import { validateBackupStore, restoreBackupStore } from "./src/backup.mjs";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import ReactDOM from "react-dom/client";
 // v40: the ONE dependency in this project. WebCodecs gives the phone's
@@ -7465,8 +7468,15 @@ function DailyTagPicker({ tags, picked, onToggle, onSuggest }) {
 }
 
 function DailyView({ inventory, setInventory, daily, setDaily, routines, onReward, onComplete,
-                     coins = 0, tags = DEFAULT_TAGS }) {
+                     coins = 0, tags = DEFAULT_TAGS, quickCapture = 0, onCaptureHandled }) {
   const [text, setText] = useState("");
+  const captureInput = useRef(null);
+  useEffect(() => {
+    if (!quickCapture) return;
+    captureInput.current?.scrollIntoView({ block: "center" });
+    captureInput.current?.focus();
+    if (onCaptureHandled) onCaptureHandled();
+  }, [quickCapture, onCaptureHandled]);
   const [diff, setDiff] = useState("mid");
   const [pick, setPick] = useState([]);
   const [flash, triggerFlash] = useFlash();
@@ -7682,6 +7692,7 @@ function DailyView({ inventory, setInventory, daily, setDaily, routines, onRewar
         <input
           type="text"
           placeholder="something you might do..."
+          ref={captureInput}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
@@ -9721,7 +9732,7 @@ function verifyRestore(store) {
     if (!k.startsWith("tasksh.")) continue;
     if (k === STORAGE_KEY_DEVICE_ID || k === STORAGE_KEY_CLOUD) continue;
     const got = localStorage.getItem(k);
-    if (got == null || got.length !== String(store[k]).length) bad.push(k);
+    if (got !== store[k]) bad.push(k);
   }
   return bad;
 }
@@ -9799,15 +9810,11 @@ async function cloudFetch(id, opts) {
 /** Writes a restored store back and reloads. Reloading is deliberate: half
  *  these keys are only read inside a useState initialiser, so setting them
  *  without a reload leaves the UI showing yesterday's numbers. */
-function applyRestoredStore(store) {
-  const keys = Object.keys(store || {}).filter((k) => k.startsWith("tasksh."));
-  let written = 0;
-  for (const k of keys) {
-    if (k === STORAGE_KEY_DEVICE_ID) continue; // never clone a device id
-    if (k === STORAGE_KEY_CLOUD) continue;     // the code just typed in wins
-    try { localStorage.setItem(k, store[k]); written++; } catch {}
-  }
-  return written;
+function applyRestoredStore(store, cloudConfig) {
+  const entries = validateBackupStore(store, [STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD]);
+  // The recovery code and restored data must succeed or fail together.
+  if (cloudConfig) entries.push([STORAGE_KEY_CLOUD, JSON.stringify(cloudConfig)]);
+  return restoreBackupStore(localStorage, entries) - (cloudConfig ? 1 : 0);
 }
 
 function fmtAgo(ts, now) {
@@ -9944,6 +9951,7 @@ function CloudBackupRow() {
       const plain = await decryptBackup(rec.blob, parsed.secret);
       const parsedJson = JSON.parse(plain);
       const store = parsedJson.store || {};
+      validateBackupStore(store, [STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD]);
       setPreview({ parsed, rec, store, keys: Object.keys(store).length, when: parsedJson.exportedAt });
       setMsg(null);
     } catch (err) {
@@ -9957,18 +9965,21 @@ function CloudBackupRow() {
   const applyRestore = () => {
     if (!preview) return;
 
-    // Adopt the code that was just used FIRST, so this device keeps the same
-    // backup line instead of silently starting a second one. The old order
-    // wrote it after the store, which a reload could beat.
-    writeCloudConfig({
-      id: preview.parsed.id,
-      secret: preview.parsed.secret,
-      lastAt: preview.rec.at || 0,
-      lastSize: preview.rec.size || 0,
-      lastError: null,
-    });
-
-    const written = applyRestoredStore(preview.store);
+    let written;
+    try {
+      const config = {
+        ...(readCloudConfig() || {}),
+        id: preview.parsed.id,
+        secret: preview.parsed.secret,
+        lastAt: preview.rec.at || 0,
+        lastSize: preview.rec.size || 0,
+        lastError: null,
+      };
+      written = applyRestoredStore(preview.store, config);
+    } catch (err) {
+      setMsg({ type: "err", text: String(err.message || err) });
+      return;
+    }
     const bad = verifyRestore(preview.store);
 
     // Leave a note the next mount can read, because the screen is about to be
@@ -16992,42 +17003,6 @@ function useScrollFade(deps = []) {
   return [ref, state];
 }
 
-/** The day, as ticks.
- *
- *  One pip per thing that was actually scheduled today -- every routine that
- *  has not been and gone, plus the three drawn quests. Filled means done.
- *  The landing tab could say what was happening now and what was open, but it
- *  could not answer "how much of today is left", which is the only question
- *  worth asking at 18:30. The pips are discrete rather than a smooth bar
- *  because the count is small and exact: 3 of 9, not 34%.
- */
-function TodayDayRack({ items }) {
-  const done = items.filter((i) => i.done).length;
-  const total = items.length;
-  if (!total) return null;
-  return (
-    <div className="today-rack" aria-label={`${done} of ${total} done today`}>
-      <div className="today-rack-top">
-        <span className="today-rack-label">TODAY</span>
-        <span className={`today-rack-count ${done === total ? "all" : ""}`}>
-          {done}/{total} done
-          {done === total ? " · clear" : ` · ${total - done} left`}
-        </span>
-      </div>
-      <div className="today-rack-pips">
-        {items.map((it, i) => (
-          <span
-            key={i}
-            className={`tr-pip ${it.done ? "on" : ""} ${it.kind}`}
-            style={{ animationDelay: `${i * 18}ms` }}
-            title={`${it.label}${it.done ? " — done" : ""}`}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function TodayQuestRow({ quest, index, onComplete }) {
   const swipe = useSwipeMark({
     onRight: () => { if (!quest.done) onComplete(); },
@@ -17074,7 +17049,7 @@ function TodayQuestRow({ quest, index, onComplete }) {
 // tabs to check
 function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits, rewards, setRewards, totalXP, setTab, coins = 0,
                      daily, inventory, onQuestComplete, spend, tags = DEFAULT_TAGS,
-                     notes = [], setNotes }) {
+                     notes = [], setNotes, onBackupExport, onBackupImport }) {
   const spendableXP = coins;   // v41: rewards cost coins, XP is progression only
   const ist = useISTClock();
   const nowMinutes = ist.hour * 60 + ist.minute;
@@ -17193,6 +17168,7 @@ function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits
       className={`task-list today-view ${fade.scrollable ? "scrollable" : ""} ${fade.atEnd ? "at-end" : ""}`}
     >
       <TodayDayRack items={dayItems} />
+      <WeeklyReview dates={Array.from({ length: 7 }, (_, i) => getISTDateString(-i))} inventory={inventory} routines={routines} onExport={onBackupExport} onImport={onBackupImport} />
       <div className="filters today-section-header">
         <span>{spotlightIsNow ? "HAPPENING NOW" : "NEXT UP"}</span>
       </div>
@@ -17325,6 +17301,7 @@ function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits
 
 function TodoApp() {
   const [tab, setTab] = useState("today");
+  const [quickCapture, setQuickCapture] = useState(0);
   // v64: Ctrl+K / Cmd+K opens the palette. Escape closes it. Registered once,
   // on the window, so it works from any tab and from inside an input.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -17471,6 +17448,21 @@ function TodoApp() {
       }));
     },
   }), [presetState, setRoutines]);
+
+  // Launcher shortcut: consume once on cold start, resume, or an intent sent
+  // to an already-visible activity. No task is created until the user saves it.
+  useEffect(() => {
+    const n = nativeShell();
+    if (!n || !n.takeQuickCapture) return undefined;
+    let active = true;
+    const take = () => n.takeQuickCapture().then((requested) => {
+      if (active && requested) { setTab("tasks"); setQuickCapture((value) => value + 1); }
+    }).catch(() => {});
+    take();
+    window.addEventListener("tasksh-quick-capture", take);
+    const stop = n.onResume ? n.onResume(take) : null;
+    return () => { active = false; window.removeEventListener("tasksh-quick-capture", take); if (typeof stop === "function") stop(); };
+  }, []);
 
   // v77: a paragraph shared from another app (Android only). Read once on
   // mount; the bridge clears the intent so a resume cannot replay it.
@@ -17960,14 +17952,12 @@ function TodoApp() {
         // keys are only read in a useState initialiser, so setting them
         // without a reload would leave the UI showing stale values.
         if (parsed.store && typeof parsed.store === "object") {
-          const keys = Object.keys(parsed.store).filter((k) => k.startsWith("tasksh."));
-          if (!keys.length) throw new Error("empty store");
-          for (const k of keys) {
-            if (k === STORAGE_KEY_DEVICE_ID) continue;   // never clone a device id
-            try { localStorage.setItem(k, parsed.store[k]); } catch {}
-          }
-          showDataMsg("ok", `restored ${keys.length} keys — reloading`);
-          setTimeout(() => window.location.reload(), 700);
+          const entries = validateBackupStore(parsed.store, [STORAGE_KEY_DEVICE_ID]);
+          if (!window.confirm(`Restore ${entries.length} data entries? Existing entries with the same names will be replaced. Export a backup first if needed.`)) return;
+          restoreBackupStore(localStorage, entries);
+          // Reload immediately: mounted state effects must not overwrite the
+          // newly restored storage with the pre-restore state.
+          window.location.replace(window.location.href);
           return;
         }
 
@@ -17985,6 +17975,11 @@ function TodoApp() {
           rewards: setRewards,
         };
 
+        const known = Object.keys(setters).filter((key) => key in data);
+        if (!known.length || known.some((key) => !Array.isArray(data[key]) || data[key].some((item) => !item || typeof item !== "object" || Array.isArray(item)))) {
+          throw new Error("invalid legacy backup");
+        }
+        if (!window.confirm("Import this older backup? Existing data in matching sections will be replaced. Export a backup first if needed.")) return;
         let applied = 0;
         for (const key of Object.keys(setters)) {
           if (Array.isArray(data[key])) {
@@ -18000,8 +17995,8 @@ function TodoApp() {
 
         ensureIdSeedAbove(collectMaxId(data));
         showDataMsg("ok", `imported ${applied} data set${applied === 1 ? "" : "s"}`);
-      } catch {
-        showDataMsg("err", "couldn't read that file — is it a tasks.sh backup?");
+      } catch (err) {
+        showDataMsg("err", err.message?.startsWith("restore failed") ? err.message : "couldn't read that file — is it a valid tasks.sh backup?");
       }
     };
     reader.readAsText(file);
@@ -24506,6 +24501,13 @@ function TodoApp() {
           word-break: break-word;
         }
 
+        .weekly-stats { display: flex; gap: 24px; flex-wrap: wrap; }
+        .weekly-stats div { display: flex; flex-direction: column; gap: 4px; }
+        .weekly-stats strong { color: var(--accent); font-size: 22px; }
+        .weekly-stats span, .weekly-detail, .weekly-backup { color: var(--muted); font-size: 11px; line-height: 1.5; }
+        .weekly-label { display: block; color: var(--text); font-size: 12px; margin: 12px 0 6px; }
+        .weekly-plan { box-sizing: border-box; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--muted); border-radius: 6px; padding: 8px; font: inherit; font-size: 12px; }
+        .weekly-backup { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
       `}</style>
 
       <div className="panel">
@@ -24699,9 +24701,13 @@ pet, wallet and themes are always included.
             setTab={changeTab}
             notes={notes}
             setNotes={setNotes}
+            onBackupExport={() => setBackupAsk(true)}
+            onBackupImport={triggerImport}
           />
         ) : tab === "tasks" ? (
           <DailyView
+            quickCapture={quickCapture}
+            onCaptureHandled={() => setQuickCapture(0)}
             inventory={inventory}
             setInventory={setInventory}
             daily={daily}

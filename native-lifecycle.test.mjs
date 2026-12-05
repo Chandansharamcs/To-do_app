@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const source = readFileSync('native/bridge.src.mjs', 'utf8');
+const start = source.indexOf('function onResume(cb) {');
+const end = source.indexOf('async function takeQuickCapture()', start);
+assert.ok(start >= 0 && end > start);
+const listeners = [];
+const App = { addListener: async (_event, callback) => {
+  const item = { callback, removed: false };
+  listeners.push(item);
+  return { remove() { item.removed = true; } };
+}};
+const onResume = new Function('App', `${source.slice(start, end)}; return onResume;`)(App);
+let a = 0, b = 0;
+const stopA = onResume(() => a++);
+const stopB = onResume(() => b++);
+await Promise.resolve();
+stopA();
+for (const item of listeners) if (!item.removed) item.callback({isActive: true});
+assert.equal(a, 0);
+assert.equal(b, 1, 'disposing one subscriber must not remove another');
+stopB();
+const stopImmediately = onResume(() => assert.fail('disposed callback fired'));
+stopImmediately();
+await Promise.resolve();
+assert.equal(listeners[2].removed, true, 'late listener handle should be removed');
+console.log('native lifecycle tests passed');
