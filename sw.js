@@ -1,4 +1,4 @@
-const CACHE = "tasksh-v89";
+const CACHE = "tasksh-v90";
 const ASSETS = [
   "./",
   "./index.html",

@@ -1,3 +1,5 @@
+import WeeklyReview from "./src/WeeklyReview.jsx";
+import { validateBackupStore, restoreBackupStore } from "./src/backup.mjs";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import ReactDOM from "react-dom/client";
 // v40: the ONE dependency in this project. WebCodecs gives the phone's
@@ -17074,7 +17076,7 @@ function TodayQuestRow({ quest, index, onComplete }) {
 // tabs to check
 function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits, rewards, setRewards, totalXP, setTab, coins = 0,
                      daily, inventory, onQuestComplete, spend, tags = DEFAULT_TAGS,
-                     notes = [], setNotes }) {
+                     notes = [], setNotes, onBackupExport, onBackupImport }) {
   const spendableXP = coins;   // v41: rewards cost coins, XP is progression only
   const ist = useISTClock();
   const nowMinutes = ist.hour * 60 + ist.minute;
@@ -17193,6 +17195,7 @@ function TodayView({ routines, setRoutines, tasks, setTasks, vaultHabits, habits
       className={`task-list today-view ${fade.scrollable ? "scrollable" : ""} ${fade.atEnd ? "at-end" : ""}`}
     >
       <TodayDayRack items={dayItems} />
+      <WeeklyReview dates={Array.from({ length: 7 }, (_, i) => getISTDateString(-i))} inventory={inventory} routines={routines} onExport={onBackupExport} onImport={onBackupImport} />
       <div className="filters today-section-header">
         <span>{spotlightIsNow ? "HAPPENING NOW" : "NEXT UP"}</span>
       </div>
@@ -17960,14 +17963,12 @@ function TodoApp() {
         // keys are only read in a useState initialiser, so setting them
         // without a reload would leave the UI showing stale values.
         if (parsed.store && typeof parsed.store === "object") {
-          const keys = Object.keys(parsed.store).filter((k) => k.startsWith("tasksh."));
-          if (!keys.length) throw new Error("empty store");
-          for (const k of keys) {
-            if (k === STORAGE_KEY_DEVICE_ID) continue;   // never clone a device id
-            try { localStorage.setItem(k, parsed.store[k]); } catch {}
-          }
-          showDataMsg("ok", `restored ${keys.length} keys — reloading`);
-          setTimeout(() => window.location.reload(), 700);
+          const entries = validateBackupStore(parsed.store, [STORAGE_KEY_DEVICE_ID]);
+          if (!window.confirm(`Restore ${entries.length} data entries? Existing entries with the same names will be replaced. Export a backup first if needed.`)) return;
+          restoreBackupStore(localStorage, entries);
+          // Reload immediately: mounted state effects must not overwrite the
+          // newly restored storage with the pre-restore state.
+          window.location.replace(window.location.href);
           return;
         }
 
@@ -17985,6 +17986,11 @@ function TodoApp() {
           rewards: setRewards,
         };
 
+        const known = Object.keys(setters).filter((key) => key in data);
+        if (!known.length || known.some((key) => !Array.isArray(data[key]) || data[key].some((item) => !item || typeof item !== "object" || Array.isArray(item)))) {
+          throw new Error("invalid legacy backup");
+        }
+        if (!window.confirm("Import this older backup? Existing data in matching sections will be replaced. Export a backup first if needed.")) return;
         let applied = 0;
         for (const key of Object.keys(setters)) {
           if (Array.isArray(data[key])) {
@@ -18000,8 +18006,8 @@ function TodoApp() {
 
         ensureIdSeedAbove(collectMaxId(data));
         showDataMsg("ok", `imported ${applied} data set${applied === 1 ? "" : "s"}`);
-      } catch {
-        showDataMsg("err", "couldn't read that file — is it a tasks.sh backup?");
+      } catch (err) {
+        showDataMsg("err", err.message?.startsWith("restore failed") ? err.message : "couldn't read that file — is it a valid tasks.sh backup?");
       }
     };
     reader.readAsText(file);
@@ -24506,6 +24512,13 @@ function TodoApp() {
           word-break: break-word;
         }
 
+        .weekly-stats { display: flex; gap: 24px; flex-wrap: wrap; }
+        .weekly-stats div { display: flex; flex-direction: column; gap: 4px; }
+        .weekly-stats strong { color: var(--accent); font-size: 22px; }
+        .weekly-stats span, .weekly-detail, .weekly-backup { color: var(--muted); font-size: 11px; line-height: 1.5; }
+        .weekly-label { display: block; color: var(--text); font-size: 12px; margin: 12px 0 6px; }
+        .weekly-plan { box-sizing: border-box; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--muted); border-radius: 6px; padding: 8px; font: inherit; font-size: 12px; }
+        .weekly-backup { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
       `}</style>
 
       <div className="panel">
@@ -24699,6 +24712,8 @@ pet, wallet and themes are always included.
             setTab={changeTab}
             notes={notes}
             setNotes={setNotes}
+            onBackupExport={() => setBackupAsk(true)}
+            onBackupImport={triggerImport}
           />
         ) : tab === "tasks" ? (
           <DailyView
