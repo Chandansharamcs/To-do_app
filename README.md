@@ -19,7 +19,7 @@
 ![esbuild](https://img.shields.io/badge/esbuild-bundled-F5A623?style=flat-square&labelColor=0B0D10)
 ![Backend](https://img.shields.io/badge/backend-none%20(localStorage)-7EE787?style=flat-square&labelColor=0B0D10)
 ![Push](https://img.shields.io/badge/push-Cloudflare%20Worker-F778BA?style=flat-square&labelColor=0B0D10)
-![Cache](https://img.shields.io/badge/sw%20cache-tasksh--v90-8B9CF7?style=flat-square&labelColor=0B0D10)
+![Cache](https://img.shields.io/badge/sw%20cache-tasksh--v91-8B9CF7?style=flat-square&labelColor=0B0D10)
 
 **[Live app](https://chandansharamcs.github.io/To-do_app/)** · [Design system](DESIGN.md) · [Architecture](HANDOFF.md) · [Agent guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 
@@ -56,7 +56,9 @@ a routine starts — see [`worker/`](worker/README.md).
 last seven IST app days (which roll over at 3:00 AM), plus a locally saved plan for next week. Counts use
 the history of current quests and routines; deleted items are not included.
 Export and restore shortcuts are available in the review. Restore replaces matching
-entries, so export a fresh backup first.
+entries, so export a fresh backup first. File and cloud restores validate known
+data before writing and attempt to roll back if a write fails; device IDs are
+never copied to another installation.
 
 Every card on every tab is editable in place — tap the pencil icon or the row
 itself. Everything is deletable. Everything persists to `localStorage`.
@@ -71,6 +73,7 @@ npm run build      # app.jsx ──esbuild──▶ bundle.js
 npm run serve      # python http.server on :8080
 npm test           # unit and integration tests, no browser needed
 npm run test:browser # browser tests; requires Playwright Chromium
+node weekly-review.spec.mjs # focused home and restore browser smoke test
 ```
 
 Then open <http://localhost:8080>.
@@ -95,7 +98,7 @@ npm run watch      # rebuild on save, with sourcemaps
 To-do_app/
 │
 ├── app.jsx ················ main application and component tree (~25,000 lines)
-├── src/ ··················· extracted weekly review and backup modules
+├── src/ ··················· extracted Today components, weekly review and backup modules
 ├── bundle.js ·············· BUILD OUTPUT — never hand-edit
 ├── index.html ············· shell, PWA meta, boot splash, SW registration
 ├── sw.js ·················· service worker: offline cache + push handlers

@@ -447,7 +447,7 @@ t("a restore reloads at once and never trusts itself", () => {
 t("the verification compares what is really in storage", () => {
   const src = slice("function verifyRestore", "function fmtAgo");
   assert.match(src, /localStorage\.getItem\(k\)/);
-  assert.match(src, /got\.length !== String\(store\[k\]\)\.length/);
+  assert.match(src, /got !== store\[k\]/);
   assert.match(src, /STORAGE_KEY_DEVICE_ID \|\| k === STORAGE_KEY_CLOUD/);
 });
 

@@ -1,3 +1,4 @@
+import TodayDayRack from "./src/TodayDayRack.jsx";
 import WeeklyReview from "./src/WeeklyReview.jsx";
 import { validateBackupStore, restoreBackupStore } from "./src/backup.mjs";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
@@ -9723,7 +9724,7 @@ function verifyRestore(store) {
     if (!k.startsWith("tasksh.")) continue;
     if (k === STORAGE_KEY_DEVICE_ID || k === STORAGE_KEY_CLOUD) continue;
     const got = localStorage.getItem(k);
-    if (got == null || got.length !== String(store[k]).length) bad.push(k);
+    if (got !== store[k]) bad.push(k);
   }
   return bad;
 }
@@ -9801,15 +9802,11 @@ async function cloudFetch(id, opts) {
 /** Writes a restored store back and reloads. Reloading is deliberate: half
  *  these keys are only read inside a useState initialiser, so setting them
  *  without a reload leaves the UI showing yesterday's numbers. */
-function applyRestoredStore(store) {
-  const keys = Object.keys(store || {}).filter((k) => k.startsWith("tasksh."));
-  let written = 0;
-  for (const k of keys) {
-    if (k === STORAGE_KEY_DEVICE_ID) continue; // never clone a device id
-    if (k === STORAGE_KEY_CLOUD) continue;     // the code just typed in wins
-    try { localStorage.setItem(k, store[k]); written++; } catch {}
-  }
-  return written;
+function applyRestoredStore(store, cloudConfig) {
+  const entries = validateBackupStore(store, [STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD]);
+  // The recovery code and restored data must succeed or fail together.
+  if (cloudConfig) entries.push([STORAGE_KEY_CLOUD, JSON.stringify(cloudConfig)]);
+  return restoreBackupStore(localStorage, entries) - (cloudConfig ? 1 : 0);
 }
 
 function fmtAgo(ts, now) {
@@ -9946,6 +9943,7 @@ function CloudBackupRow() {
       const plain = await decryptBackup(rec.blob, parsed.secret);
       const parsedJson = JSON.parse(plain);
       const store = parsedJson.store || {};
+      validateBackupStore(store, [STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD]);
       setPreview({ parsed, rec, store, keys: Object.keys(store).length, when: parsedJson.exportedAt });
       setMsg(null);
     } catch (err) {
@@ -9959,18 +9957,21 @@ function CloudBackupRow() {
   const applyRestore = () => {
     if (!preview) return;
 
-    // Adopt the code that was just used FIRST, so this device keeps the same
-    // backup line instead of silently starting a second one. The old order
-    // wrote it after the store, which a reload could beat.
-    writeCloudConfig({
-      id: preview.parsed.id,
-      secret: preview.parsed.secret,
-      lastAt: preview.rec.at || 0,
-      lastSize: preview.rec.size || 0,
-      lastError: null,
-    });
-
-    const written = applyRestoredStore(preview.store);
+    let written;
+    try {
+      const config = {
+        ...(readCloudConfig() || {}),
+        id: preview.parsed.id,
+        secret: preview.parsed.secret,
+        lastAt: preview.rec.at || 0,
+        lastSize: preview.rec.size || 0,
+        lastError: null,
+      };
+      written = applyRestoredStore(preview.store, config);
+    } catch (err) {
+      setMsg({ type: "err", text: String(err.message || err) });
+      return;
+    }
     const bad = verifyRestore(preview.store);
 
     // Leave a note the next mount can read, because the screen is about to be
@@ -16992,42 +16993,6 @@ function useScrollFade(deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return [ref, state];
-}
-
-/** The day, as ticks.
- *
- *  One pip per thing that was actually scheduled today -- every routine that
- *  has not been and gone, plus the three drawn quests. Filled means done.
- *  The landing tab could say what was happening now and what was open, but it
- *  could not answer "how much of today is left", which is the only question
- *  worth asking at 18:30. The pips are discrete rather than a smooth bar
- *  because the count is small and exact: 3 of 9, not 34%.
- */
-function TodayDayRack({ items }) {
-  const done = items.filter((i) => i.done).length;
-  const total = items.length;
-  if (!total) return null;
-  return (
-    <div className="today-rack" aria-label={`${done} of ${total} done today`}>
-      <div className="today-rack-top">
-        <span className="today-rack-label">TODAY</span>
-        <span className={`today-rack-count ${done === total ? "all" : ""}`}>
-          {done}/{total} done
-          {done === total ? " · clear" : ` · ${total - done} left`}
-        </span>
-      </div>
-      <div className="today-rack-pips">
-        {items.map((it, i) => (
-          <span
-            key={i}
-            className={`tr-pip ${it.done ? "on" : ""} ${it.kind}`}
-            style={{ animationDelay: `${i * 18}ms` }}
-            title={`${it.label}${it.done ? " — done" : ""}`}
-          />
-        ))}
-      </div>
-    </div>
-  );
 }
 
 function TodayQuestRow({ quest, index, onComplete }) {
