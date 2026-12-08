@@ -284,11 +284,61 @@ function to12hClient(h, m) {
 
 /** v83: schedules every routine natively and returns what the OS actually has
  *  pending -- which is the only proof a notification will fire. */
-async function scheduleAll(list) {
-  const out = { ok: 0, failed: 0, pending: [] };
+/** v90: one alarm per CLOCK TIME, not one per row.
+ *
+ *  He had two routines starting at the same minute and got two notifications
+ *  for one of them -- "Free period" twice. Each row was given its own alarm, so
+ *  two rows at 18:00 are two cards at 18:00, and the one that fires second
+ *  looks like a duplicate of the one that fired first. A phone alarm is a
+ *  moment, not a row: a minute can only begin once. So the rows are folded by
+ *  their time before anything is scheduled, and a time shared by two routines
+ *  produces one card that names both.
+ *
+ *  The id is derived from the TIME instead of from a row id as well, so even a
+ *  caller that bypasses this function cannot stack two alarms on one minute. */
+function foldByTime(list) {
+  const byTime = new Map();
   for (const r of Array.isArray(list) ? list : []) {
     if (!r || !r.time) continue;
-    const id = Math.abs(Number(r.id) || 0) % 2147483647 || 1;
+    const time = String(r.time).slice(0, 5);
+    if (!byTime.has(time)) byTime.set(time, []);
+    byTime.get(time).push(r);
+  }
+  return [...byTime.entries()].map(([time, rows]) => {
+    const first = rows[0];
+    const labels = rows.map((r) => String(r.label || "routine"));
+    const unique = [...new Set(labels)];
+    // "Free period · Free period" is a duplicate on a card that exists to
+    // remove one -- two rows with the same name are counted, not repeated.
+    const label = labels.length === 1
+      ? labels[0]
+      : unique.length === 1
+        ? `${unique[0]} · ${rows.length} routines`
+        : unique.slice(0, 2).join(" · ") + (unique.length > 2 ? ` +${unique.length - 2}` : "");
+    // the longest of the shared slots is what the card has to cover
+    const duration = rows.reduce((a, r) => Math.max(a, Number(r.duration) || 0), 0);
+    return { time, label, duration, rows: rows.length, firstId: first.id };
+  });
+}
+
+/** 18:00 -> a stable id. Never 7303 (the night check) and never 9091 (the
+ *  test ping), because those two are the ones the sweep must not touch. */
+function timeAlarmId(time) {
+  const [h, m] = String(time || "00:00").split(":").map((x) => parseInt(x, 10) || 0);
+  const id = (h % 24) * 100 + (m % 60) + 1;   // 18:00 -> 1801 ... 03:00 -> 301
+  return id === NIGHT_ID || id === 9091 ? id + 50000 : id;
+}
+
+async function scheduleAll(list) {
+  const out = { ok: 0, failed: 0, pending: [], folded: 0 };
+  const foldedList = foldByTime(list);
+  for (const r of Array.isArray(list) ? list : []) {
+    if (r && r.time) out.folded++;                 // rows in, for the report
+  }
+  out.folded = Math.max(0, out.folded - foldedList.length);
+  for (const r of foldedList) {
+    if (!r || !r.time) continue;
+    const id = timeAlarmId(r.time);
     const res = await scheduleRoutine(r, id);
     if (res && res.ok) out.ok++; else out.failed++;
   }
@@ -344,6 +394,25 @@ async function clearRoutineAlarms() {
   return { cleared, tray, ...(error ? { error } : {}) };
 }
 
+/** v90: cancels everything that is waiting to fire, without rescheduling.
+ *
+ *  An alarm armed by an older build -- for a routine deleted a week ago, or the
+ *  phantom "Rice / creative projects" that he never added -- does not appear in
+ *  any list the app still holds, so nothing can name it. It has to be swept by
+ *  asking the OS what it is holding. Used once per version on first launch,
+ *  before the current list is scheduled. */
+async function sweepAlarms() {
+  try {
+    const p = await LocalNotifications.getPending();
+    const all = ((p && p.notifications) || []).map((n) => n.id);
+    const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091);
+    if (kills.length) await LocalNotifications.cancel({ notifications: kills.map((id) => ({ id })) });
+    return { ok: true, cleared: kills.length };
+  } catch (e) {
+    return { ok: false, cleared: 0, error: String((e && e.message) || e) };
+  }
+}
+
 /** v87: clears the whole tray. Used once on upgrade, so a notification born
  *  under an older icon cannot outlive the build that drew it. */
 async function clearTray() {
@@ -391,7 +460,9 @@ async function notifyTest() {
 async function scheduleRoutine(r, id) {
   // a bare call is still allowed: scheduleRoutine("label", "07:00", 5)
   const rec = (r && typeof r === "object") ? r : { label: String(r || "routine"), time: String(id === undefined ? "07:00" : arguments[1]) , duration: 0 };
-  const nid = Math.abs(Number(id) || 0) % 2147483647 || 1;
+  // v90: a routine is scheduled against its TIME, so a direct call cannot put
+  // two alarms on the same minute either.
+  const nid = (rec && rec.time) ? timeAlarmId(rec.time) : (Math.abs(Number(id) || 0) % 2147483647 || 1);
   try {
     // cancel first so a re-schedule REPLACES rather than stacking
     await LocalNotifications.cancel({ notifications: [{ id: nid }] });
@@ -432,7 +503,7 @@ window.taskshNative = {
   snapshot, readSnapshot, restoreSnapshot,
   scheduleNight, cancelNight, scheduleRoutine,
   pushWidget, takeWidgetActions,
-  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray,
+  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray, sweepAlarms,
   bundleInfo, bundleDownload, bundleClear,
   blockStatus, blockOpen, blockSave, blockUsage, blockResolve, blockApps,
   onResume, takeSharedText,

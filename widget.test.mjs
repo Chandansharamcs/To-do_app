@@ -641,4 +641,52 @@ t("memory motivation is in the tools grid, and survives a reload", () => {
   assert.ok(!/AppLimitsRow|limitsStatus|id: "limits"/.test(SRC));
 });
 
+t("the level-up toast is a toast, not a wall", () => {
+  // v90: his screenshot showed the level-up panel covering the whole screen
+  // with "LEVEL UP" floating in the middle of it. The cause was a dock-clearance
+  // rule that handed .lvl-toast a `bottom` while its own rule already pinned it
+  // to the top: with both edges set and height auto, a fixed box stretches.
+  const dock = sliceIn(SRC, "content must not run under the floating dock", "@media (max-width: 640px)");
+  assert.ok(/\.toast-stack, \.ach-toast \{ bottom:/.test(dock), "the bottom toasts still clear the dock");
+  assert.ok(!/\.lvl-toast\s*[,{]/.test(dock), "the level-up toast was given a bottom edge again -- it will stretch");
+  const toast = sliceIn(SRC, "        .lvl-toast {", "        @keyframes lvlIn {");
+  // one edge, and a ceiling on the height even if something else goes wrong
+  assert.match(toast, /top: calc\(14px \+ env\(safe-area-inset-top, 0px\)\)/);
+  assert.ok(!/^\s*bottom:/m.test(toast), "a second edge turns the toast into a full-screen box");
+  assert.match(toast, /max-height: 74px/);
+  assert.match(toast, /height: auto/);
+});
+
+t("the level-up toast runs cyan into red", () => {
+  // v90: he asked for a red and cyan gradient on it.
+  const toast = sliceIn(SRC, "        .lvl-toast {", "        @keyframes lvlIn {");
+  assert.match(toast, /linear-gradient\(100deg/);
+  assert.match(toast, /rgba\(94,234,212/, "the cyan end is the accent");
+  assert.match(toast, /rgba\(240,87,107/, "the red end is the danger colour");
+  // the rim is a gradient too, and a border-image cannot be rounded so it is a
+  // masked ring rather than a 1px line
+  assert.match(SRC, /\.lvl-toast::after \{[\s\S]{0,500}-webkit-mask-composite: xor/);
+  assert.match(SRC, /-webkit-mask: linear-gradient\(#000 0 0\) content-box/);
+  // the number picks up the same two colours
+  const num = sliceIn(SRC, "        .lvl-toast-num {", "        .lvl-toast-body");
+  assert.match(num, /linear-gradient\(100deg, var\(--accent\), var\(--danger\)\)/);
+  assert.match(num, /background-clip: text/);
+});
+
+t("one start minute makes one notification, and stale alarms are swept", () => {
+  // v90: his shade had "Free period" twice and a routine he never added. The
+  // bridge is exercised for real in notif.test.mjs; here the shape of the fix
+  // is pinned so it cannot be quietly dropped.
+  const bridge = readFileSync(join(here, "native/bridge.src.mjs"), "utf8");
+  assert.match(bridge, /function foldByTime\(list\)/);
+  assert.match(bridge, /function timeAlarmId\(time\)/);
+  // the id comes from the time, so two rows can never own two alarms
+  assert.match(bridge, /const nid = \(rec && rec\.time\) \? timeAlarmId\(rec\.time\)/);
+  assert.match(bridge, /async function sweepAlarms\(\)/);
+  assert.match(bridge, /sweepAlarms,/, "the sweep is not on the native object");
+  // and the app runs it once per version, before anything is scheduled
+  assert.match(SRC, /n\.sweepAlarms\(\)/);
+  assert.match(SRC, /tasksh\.alarmswept\.v1/);
+});
+
 console.log(`\nwidget.test.mjs — ${pass} passed${process.exitCode ? ", FAILURES above" : ""}`);

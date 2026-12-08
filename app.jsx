@@ -2847,6 +2847,17 @@ const seedRoutines = [
 
 const UPDATE_LOG = [
   {
+    version: "5.36.0",
+    date: "2026-10-20",
+    title: "the wall, the double and the ghost",
+    items: [
+      "the level-up panel no longer covers the screen -- it was being handed a bottom edge it should never have had",
+      "that panel runs cyan into red now, edge, number and all",
+      "two routines starting in the same minute make ONE notification that names both, not two cards",
+      "alarms left over from an older list are swept on the first launch of a version, so a routine you deleted stops appearing",
+    ],
+  },
+  {
     version: "5.35.0",
     date: "2026-10-20",
     title: "his icon on the notification",
@@ -5161,15 +5172,15 @@ function widgetHeadline(model, nowMs = Date.now()) {
 // the package version ever drift apart.
 // ============================================================
 
-const APP_VERSION = "5.35.0";
+const APP_VERSION = "5.36.0";
 /** v79: the version of THIS bundle, which can outrun the APK around it. The
  *  APK was built from a bundle of some version; a downloaded bundle says what
  *  it is, and the two can differ -- that is the point of an over-the-air
  *  update. Compared with the feed's bundleVersion to decide "newer". */
-const BUNDLE_VERSION = "5.35.0";
+const BUNDLE_VERSION = "5.36.0";
 const RELEASES_URL = "https://github.com/Chandansharamcs/To-do_app/releases/latest";
 const BUNDLE_URL = "https://chandansharamcs.github.io/To-do_app/bundle.js";
-const APP_VERSION_CODE = 5035000;   // matches android versionCode, see native.test.mjs
+const APP_VERSION_CODE = 5036000;   // matches android versionCode, see native.test.mjs
 const APK_URL = "https://chandansharamcs.github.io/To-do_app/tasksh.apk";
 const VERSION_URL = "https://chandansharamcs.github.io/To-do_app/version.json";
 
@@ -17375,6 +17386,36 @@ function TodoApp() {
     } catch { /* shell gone */ }
   }, []);
 
+  // v90: sweep the ALARMS once per version, for the same reason as the tray
+  // above and with a worse symptom.
+  //
+  // Two faults were left in his shade: a routine he has ("Free period") came up
+  // twice, and a routine he does not have ("Rice / creative projects") came up
+  // at all. The double is two rows that share a start minute -- see foldByTime
+  // in the bridge; one minute, one alarm now. The phantom is an alarm armed by
+  // an older build for a row that has since been renamed or deleted: it is
+  // waiting in the OS, it is in no list the app holds, and cancelling by id
+  // cannot name it. So on the first launch of a version, everything waiting is
+  // cancelled and the current list is scheduled straight after. Keys from
+  // previous versions are looked for by prefix, so an install that has never
+  // run this still gets one sweep.
+  useEffect(() => {
+    const n = nativeShell();
+    if (!n || !n.sweepAlarms) return;
+    const key = "tasksh.alarmswept.v1";
+    try { if (localStorage.getItem(key) === APP_VERSION) return; } catch { return; }
+    whenNative(async () => {
+      try {
+        const res = await n.sweepAlarms();
+        localStorage.setItem(key, APP_VERSION);
+        // no toast for this one: it happens during boot, and the notification
+        // list itself is the report -- one card per start time, nothing for a
+        // routine that is gone.
+        void res;
+      } catch { /* shell gone */ }
+    });
+  }, []);
+
   const [tasks, setTasks] = useState(() => loadStored(STORAGE_KEY_TASKS, seedTasks));
   const [routines, setRoutines] = useState(() => loadStored(STORAGE_KEY_ROUTINES, seedRoutines));
   const [vaultHabits, setVaultHabits] = useState(() => loadStored(STORAGE_KEY_VAULT_HABITS, seedVaultHabits));
@@ -19924,17 +19965,41 @@ function TodoApp() {
            gone -- they stopped the app to report something that had already
            happened, and the backdrop ate the next tap. */
         .lvl-toast {
+          /* v90: height is pinned to the content. When this box was given a
+             bottom edge by accident it stretched the full screen; the fix is in
+             the dock rule, but a toast should never be able to grow beyond
+             its own two lines, so the height is stated rather than left to a
+             pair of edges. */
           position: fixed; top: calc(14px + env(safe-area-inset-top, 0px));
           left: 50%; transform: translateX(-50%);
           z-index: 92; width: calc(100% - 28px); max-width: 380px;
+          height: auto; max-height: 74px;
           display: flex; align-items: center; gap: 11px;
           padding: 10px 12px;
+          overflow: hidden;
           pointer-events: none;
-          background: var(--panel);
-          border: 1px solid var(--accent2);
+          /* v90: cyan into red, left to right -- the accent, then the colour
+             the level number is drawn in. The panel tint stays underneath so
+             the text keeps its contrast on a light theme. */
+          background:
+            linear-gradient(100deg, rgba(94,234,212,0.30) 0%, rgba(94,234,212,0.14) 42%, rgba(240,87,107,0.22) 100%),
+            var(--panel);
+          border: 1px solid transparent;
           border-radius: 12px;
-          box-shadow: 0 8px 30px -8px var(--glow);
+          box-shadow: 0 8px 30px -8px var(--glow), inset 0 0 0 1px rgba(94,234,212,0.35);
           animation: lvlIn 380ms cubic-bezier(.16,1,.3,1);
+        }
+        .lvl-toast::after {
+          /* the edge, as a gradient: a border-image cannot be rounded, so the
+             rim is a masked ring instead of a 1px line */
+          content: "";
+          position: absolute; inset: 0; border-radius: inherit;
+          padding: 1px;
+          background: linear-gradient(100deg, var(--accent) 0%, rgba(94,234,212,0.35) 45%, var(--danger) 100%);
+          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          pointer-events: none;
         }
         @keyframes lvlIn {
           from { transform: translate(-50%, -14px); opacity: 0; }
@@ -19942,8 +20007,12 @@ function TodoApp() {
         }
         .lvl-toast-num {
           font-family: var(--font-mono); font-size: 22px; font-weight: 700;
-          line-height: 1; color: var(--accent); min-width: 26px; text-align: center;
+          line-height: 1; min-width: 26px; text-align: center;
           font-variant-numeric: tabular-nums;
+          /* cyan at the left edge of the bar, red at the right one */
+          background: linear-gradient(100deg, var(--accent), var(--danger));
+          -webkit-background-clip: text; background-clip: text;
+          color: transparent;
         }
         .lvl-toast-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
         .lvl-toast-kicker {
@@ -24181,7 +24250,14 @@ function TodoApp() {
 
         /* content must not run under the floating dock */
         .task-list, .vault-scroll { padding-bottom: 22px; }
-        .toast-stack, .ach-toast, .lvl-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+        /* v90: the two toasts that LIVE AT THE BOTTOM get lifted clear of the
+           dock. .lvl-toast is not one of them -- it is pinned to the top, and
+           this rule handed it a bottom edge as well. With both edges set and a
+           height of auto, a fixed box stretches: the level-up toast became a
+           full-height panel with its text floating in the middle of the
+           screen, which is the bug he sent a screenshot of. An element with
+           top AND bottom is a column, not a toast. */
+        .toast-stack, .ach-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
 
         @media (max-width: 640px) {
           /* on a phone the dock floats over the panel, so the panel's own

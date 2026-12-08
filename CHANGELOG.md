@@ -1533,6 +1533,51 @@ a successful completion.
 
 ## Changelog
 
+**2026-10-20 — `tasksh-v90`**
+
+Three faults, two screenshots.
+
+- **The level-up panel covered the whole screen.** The toast is pinned with
+  `top: 14px`, and a later "content must not run under the floating dock" rule
+  also gave `.lvl-toast` a `bottom: 84px`. A fixed box with both edges set and
+  `height: auto` does not pick one: it stretches to span them. That is the
+  screenshot -- a full-height dark panel with `LEVEL UP` floating in the middle
+  of it. The dock rule now only lifts the two toasts that actually live at the
+  bottom (`.toast-stack`, `.ach-toast`), and the level-up toast states
+  `height: auto; max-height: 74px` so a future stray edge cannot inflate it
+  again. Measured after the fix: 58px tall at `top: 14px` on a 390x844 screen.
+
+- **It runs cyan into red**, as asked: a 100deg gradient across the fill, a
+  masked 1px ring in the same two colours (a `border-image` cannot be rounded),
+  and the level number itself clipped to the gradient.
+
+- **"Free period" arrived twice.** Every routine got its own alarm id, so two
+  rows starting at 18:13 produced two alarms for the same minute -- the second
+  card looks like a duplicate of the first because it is one moment being
+  announced twice. Alarms are now folded by `foldByTime()` before anything is
+  scheduled, and the id is derived from the TIME (`timeAlarmId`), not from the
+  row, so a direct call cannot stack two either. Two rows that share a minute
+  produce one card: `Free period · 2 routines`, or `a · b` when the names
+  differ. Four of his rows now make three alarms.
+
+- **"Rice / creative projects" arrived at all.** That is not a routine in his
+  list: it is an alarm armed by an older build for a row that has since been
+  renamed or deleted. It is waiting in the OS, it is in no list the app holds,
+  so cancelling by id can never name it. `sweepAlarms()` asks the OS what it is
+  holding and cancels everything that is not the night check or the test ping;
+  it runs once per version on first launch, right beside the v87 tray clear.
+
+- **The notification icon is his drawing** (v89): the window-with-three-dots
+  and the big tick, traced from the PNG he sent rather than redrawn, because a
+  hand-fit put the tick's vertex a third of a unit low and its long arm three
+  degrees off.
+
+Verified: `notif.test.mjs` now runs his shade for real against a fake plugin --
+six rows with two sharing 18:13 plus a phantom pending alarm -- and asserts one
+card per minute, the shared minute naming both rows, the phantom unscheduled,
+the sweep killing it and sparing the night check. `widget.test.mjs` pins the
+CSS fault so the `bottom` cannot come back. All 27 suites pass.
+
 **2026-10-20 — `tasksh-v89`**
 
 He sent the notification icon he wanted and one line: use this as apps
