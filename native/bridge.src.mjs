@@ -302,7 +302,14 @@ function foldByTime(list) {
     if (!r || !r.time) continue;
     const time = String(r.time).slice(0, 5);
     if (!byTime.has(time)) byTime.set(time, []);
-    byTime.get(time).push(r);
+    const bucket = byTime.get(time);
+    // v91: the SAME ROUTINE twice in one minute -- a duplicated row in the list
+    // -- is not two routines sharing a slot, it is one line of the list that
+    // exists twice. Keep the first and ignore the copy; his screenshot showed
+    // the same name at the same minute, which is this, not two rows.
+    const name = String(r.label || "").trim();
+    if (bucket.some((x) => String(x.label || "").trim() === name)) continue;
+    bucket.push(r);
   }
   return [...byTime.entries()].map(([time, rows]) => {
     const first = rows[0];

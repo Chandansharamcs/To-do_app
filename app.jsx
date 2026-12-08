@@ -2847,6 +2847,18 @@ const seedRoutines = [
 
 const UPDATE_LOG = [
   {
+    version: "5.37.0",
+    date: "2026-10-20",
+    title: "the update that was shadowing every update",
+    items: [
+      "the in-app update used to download a copy of the app and keep running that copy forever, even after a new APK was installed -- that is fixed, and it is why the last few fixes could not reach the phone",
+      "a downloaded copy is now only used if it is newer than the installed app; otherwise it is deleted and the app runs the copy that came with the APK",
+      "the version badge now shows which build the app is actually running inside the app too, instead of nothing",
+      "notifications: leftover alarms are cleared on every launch, not once per version, so an alarm from an older build cannot keep ringing",
+      "notifications: the same routine listed twice on one minute no longer produces two cards",
+    ],
+  },
+  {
     version: "5.36.0",
     date: "2026-10-20",
     title: "the wall, the double and the ghost",
@@ -3006,6 +3018,14 @@ function useRunningVersion() {
       } catch {
         /* no cache access — badge stays hidden */
       }
+      // v91: inside the APK there is no service worker (index.html is served
+      // from the shell), so the badge used to be blank there. An empty badge is
+      // how a phone ran weeks-old code while the release page said otherwise:
+      // nothing on screen disagreed. The app now states the version of the
+      // bundle it is actually executing.
+      try {
+        if (!cancelled && nativeShell()) setTag(`v${APP_VERSION}`);
+      } catch { /* no shell */ }
     };
 
     read();
@@ -5172,15 +5192,15 @@ function widgetHeadline(model, nowMs = Date.now()) {
 // the package version ever drift apart.
 // ============================================================
 
-const APP_VERSION = "5.36.0";
+const APP_VERSION = "5.37.0";
 /** v79: the version of THIS bundle, which can outrun the APK around it. The
  *  APK was built from a bundle of some version; a downloaded bundle says what
  *  it is, and the two can differ -- that is the point of an over-the-air
  *  update. Compared with the feed's bundleVersion to decide "newer". */
-const BUNDLE_VERSION = "5.36.0";
+const BUNDLE_VERSION = "5.37.0";
 const RELEASES_URL = "https://github.com/Chandansharamcs/To-do_app/releases/latest";
 const BUNDLE_URL = "https://chandansharamcs.github.io/To-do_app/bundle.js";
-const APP_VERSION_CODE = 5036000;   // matches android versionCode, see native.test.mjs
+const APP_VERSION_CODE = 5037000;   // matches android versionCode, see native.test.mjs
 const APK_URL = "https://chandansharamcs.github.io/To-do_app/tasksh.apk";
 const VERSION_URL = "https://chandansharamcs.github.io/To-do_app/version.json";
 
@@ -8577,6 +8597,55 @@ const STORAGE_KEY_SYNC_SENT = "tasksh.syncsent.v1";
  *  that the worker ACKed is kept, and an identical one is simply not sent.
  *  Marked sent only on a 2xx, so a failed push retries on the next change.
  */
+/** v91: is a version string older than another? "5.31.0" vs "5.36.0". */
+function versionOlderThan(a, b) {
+  const pa = String(a || "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) < (pb[i] || 0)) return true;
+    if ((pa[i] || 0) > (pb[i] || 0)) return false;
+  }
+  return false;
+}
+
+/**
+ * v91: throw away a downloaded bundle that is OLDER than the app that is
+ * running, and never let the WebView serve it again.
+ *
+ * The in-app updater (v79) writes `bundle.js` into app storage, and the shell
+ * serves that file in preference to the copy inside the APK. Nothing compared
+ * the two, so a bundle downloaded weeks ago kept shadowing every APK installed
+ * afterwards: the window said 5.36.0 and the code inside was 5.31.0. He
+ * reported the same notification bug three times because of it, and every
+ * "verified" claim I made was true of a build his phone was not running.
+ *
+ * The rule now: an OTA bundle is only ever NEWER than the APK. If the version
+ * read off the downloaded file is not newer than APP_VERSION, it is deleted and
+ * the app restarts on the copy that shipped. A bundle whose version cannot be
+ * read at all is also deleted -- unreadable is not a reason to trust it.
+ */
+/** A module-level latch: this check must survive a reload without ever
+ *  becoming a loop. The WebView can serve the deleted file from its own cache
+ *  on the very next load, so "delete then reload" is not guaranteed to converge
+ *  on the first try -- and a reload from before React mounts can repeat
+ *  forever. One attempt per page load, plus a session-scale backstop. */
+let __bundleChecked = false;
+
+async function dropStaleBundle() {
+  const n = nativeShell();
+  if (!n || !n.bundleInfo) return { dropped: false, reason: "no shell" };
+  if (__bundleChecked) return { dropped: false, reason: "already checked" };
+  __bundleChecked = true;
+  let info = null;
+  try { info = await n.bundleInfo(); } catch { return { dropped: false, reason: "no info" }; }
+  if (!info || !info.bytes) return { dropped: false, reason: "nothing downloaded" };
+  const found = String(info.version || "");
+  const stale = !found || !versionOlderThan(APP_VERSION, found);
+  if (!stale) return { dropped: false, reason: "newer", version: found };
+  try { if (n.bundleClear) await n.bundleClear(); } catch { return { dropped: false, reason: "clear failed" }; }
+  return { dropped: true, version: found || "unreadable" };
+}
+
 async function syncRoutinesToWorker(routines, { force = false } = {}) {
   const deviceId = getDeviceId();
   const body = JSON.stringify({
@@ -17367,6 +17436,40 @@ function TodoApp() {
   // time in settings is the truth about THIS phone, not about the release.
   useEffect(() => { recordUpdateSeen(APP_VERSION); }, []);
 
+  // v91: FIRST, throw away an outdated downloaded bundle.
+  //
+  // This runs before the notification work and before anything is scheduled,
+  // because every other fix in this file is meaningless if the code that runs
+  // is a bundle from an older build. When one is dropped the app reloads once,
+  // onto the copy that shipped in the APK -- the only way to get the WebView off
+  // a file it has already resolved.
+  useEffect(() => {
+    let done = false;
+    whenNative(async () => {
+      if (done) return;
+      done = true;
+      const res = await dropStaleBundle();
+      if (!res || !res.dropped) {
+        // nothing stale: clear the reload budget for the next time it happens
+        try { localStorage.removeItem("tasksh.bundlereloads.v1"); } catch { /* fine */ }
+        return;
+      }
+      // Count the reloads. A stale bundle is deleted, so the honest expectation
+      // is zero or one; if this is reached twice the deletion is not taking
+      // effect and reloading again would loop the app. Say so instead.
+      const KEY = "tasksh.bundlereloads.v1";
+      let n = 0;
+      try { n = parseInt(localStorage.getItem(KEY) || "0", 10) || 0; } catch { n = 0; }
+      if (n >= 1) {
+        // do not reload again; the app keeps running on whatever is loaded
+        try { localStorage.setItem(KEY, String(n + 1)); } catch { /* full */ }
+        return;
+      }
+      try { localStorage.setItem(KEY, String(n + 1)); } catch { /* full */ }
+      try { window.location.reload(); } catch { /* no window */ }
+    });
+  }, []);
+
   // v87: clear the notification shade ONCE per version.
   //
   // A notification keeps the icon it was born with, so every card delivered by
@@ -17399,23 +17502,6 @@ function TodoApp() {
   // cancelled and the current list is scheduled straight after. Keys from
   // previous versions are looked for by prefix, so an install that has never
   // run this still gets one sweep.
-  useEffect(() => {
-    const n = nativeShell();
-    if (!n || !n.sweepAlarms) return;
-    const key = "tasksh.alarmswept.v1";
-    try { if (localStorage.getItem(key) === APP_VERSION) return; } catch { return; }
-    whenNative(async () => {
-      try {
-        const res = await n.sweepAlarms();
-        localStorage.setItem(key, APP_VERSION);
-        // no toast for this one: it happens during boot, and the notification
-        // list itself is the report -- one card per start time, nothing for a
-        // routine that is gone.
-        void res;
-      } catch { /* shell gone */ }
-    });
-  }, []);
-
   const [tasks, setTasks] = useState(() => loadStored(STORAGE_KEY_TASKS, seedTasks));
   const [routines, setRoutines] = useState(() => loadStored(STORAGE_KEY_ROUTINES, seedRoutines));
   const [vaultHabits, setVaultHabits] = useState(() => loadStored(STORAGE_KEY_VAULT_HABITS, seedVaultHabits));
@@ -17830,6 +17916,42 @@ function TodoApp() {
     syncRoutinesToWorker(routines);
   }, [routines]);
 
+  //
+  // v91: this used to run once per version, keyed on a localStorage string, and
+  // only when the notification switch was on. Both halves were wrong, and he
+  // paid for it: after 5.36.0 his shade still showed a routine twice, each card
+  // saying "routine" -- the body text v87 deleted -- wearing the launcher icon.
+  // A card is a photograph of the alarm that fired. A repeating alarm keeps the
+  // payload it was armed with until something cancels and re-arms it, so those
+  // were alarms from a build before v87 that had never been touched: the sweep
+  // was skipped because the version key said it had already run, and the whole
+  // reconcile path sits behind `if (!notifyEnabled) return`.
+  //
+  // So the sweep now runs on EVERY launch, unconditionally, before anything is
+  // scheduled. It is a handful of cancellations, it is idempotent, and it is
+  // the only thing that can reach an alarm whose id the app no longer knows.
+  // Notifications off does not mean "leave old alarms armed" -- it means the
+  // opposite.
+  useEffect(() => {
+    const n = nativeShell();
+    if (!n) return;
+    let cancelled = false;
+    const stop = whenNative(async () => {
+      if (cancelled) return;
+      try {
+        // one pass, in order: empty the queue, then arm exactly the current
+        // list if the switch is on. Sequencing matters -- a sweep that lands
+        // after a schedule would cancel the good alarms along with the bad.
+        if (notifyEnabled && n.resyncRoutines) {
+          await reconcileNotifications(routines);
+        } else if (n.sweepAlarms) {
+          await n.sweepAlarms();
+        }
+      } catch { /* shell gone */ }
+    });
+    return () => { cancelled = true; stop(); };
+  }, []);
+
   // v87: notifications are reconciled, not scheduled once.
   //
   // Runs on boot, on resume, and whenever the list or the switch changes. It
@@ -17838,13 +17960,12 @@ function TodoApp() {
   useEffect(() => {
     if (!notifyEnabled) return;
     let cancelled = false;
-    let stopWait = () => {};
 
     const run = () => { if (!cancelled) reconcileNotifications(routines); };
 
-    // 1. now (or as soon as the bridge exists)
-    stopWait = whenNative(() => run());
-    // 2. again after any burst of edits settles
+    // 1. the boot pass owns the first run (see the v91 effect above); this one
+    //    only has to react to edits and to coming back to the foreground.
+    // 2. after any burst of edits settles
     const t = setTimeout(run, 1200);
     // 3. every time the app comes back to the foreground
     const onVis = () => { if (!document.hidden) run(); };
@@ -17852,7 +17973,6 @@ function TodoApp() {
 
     return () => {
       cancelled = true;
-      stopWait();
       clearTimeout(t);
       document.removeEventListener("visibilitychange", onVis);
     };

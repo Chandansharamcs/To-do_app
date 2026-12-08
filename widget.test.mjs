@@ -571,10 +571,19 @@ t("scheduling waits for the bridge instead of giving up", () => {
   assert.match(app, /function whenNative\(cb, tries = 6\)/);
   assert.match(app, /async function reconcileNotifications\(routines\)/);
   const eff = slice("// v87: notifications are reconciled", "}, [routines, notifyEnabled]);");
-  assert.match(eff, /whenNative\(\(\) => run\(\)\)/);
   assert.match(eff, /document\.addEventListener\("visibilitychange", onVis\)/);
-  // and the old give-up line must be gone from it
-  assert.ok(!/if \(!n \|\| !n\.resyncRoutines\) return;/.test(eff));
+  // v91: the FIRST run is not in this effect any more -- a boot effect owns it,
+  // because the sweep has to happen before anything is armed and it must run
+  // even when notifications are switched off. See the v91 assertions below.
+  assert.match(eff, /const run = \(\) => \{ if \(!cancelled\) reconcileNotifications\(routines\); \};/);
+  assert.ok(!/if \(!n \|\| !n\.resyncRoutines\) return;/.test(eff), "the give-up line came back");
+  // the boot pass does wait for a bridge that is not there on the first render
+  const boot = slice("v91: this used to run once per version", "// v87: notifications are reconciled");
+  assert.match(boot, /whenNative\(async \(\) => \{/);
+  assert.match(boot, /await reconcileNotifications\(routines\)/);
+  assert.match(boot, /await n\.sweepAlarms\(\)/);
+  // and it is unconditional: no notifyEnabled guard around the effect itself
+  assert.ok(!/useEffect\(\(\) => \{\s*if \(!notifyEnabled\) return;/.test(boot), "the sweep is gated behind the switch again");
 });
 
 t("the phone is told how long a routine runs", () => {
@@ -684,9 +693,50 @@ t("one start minute makes one notification, and stale alarms are swept", () => {
   assert.match(bridge, /const nid = \(rec && rec\.time\) \? timeAlarmId\(rec\.time\)/);
   assert.match(bridge, /async function sweepAlarms\(\)/);
   assert.match(bridge, /sweepAlarms,/, "the sweep is not on the native object");
-  // and the app runs it once per version, before anything is scheduled
+  // and the app sweeps on EVERY launch, before anything is scheduled -- the
+  // once-per-version key is gone, because it is what let a pre-v87 alarm (body
+  // "routine", launcher icon) ring through three releases untouched
   assert.match(SRC, /n\.sweepAlarms\(\)/);
-  assert.match(SRC, /tasksh\.alarmswept\.v1/);
+  assert.ok(!/tasksh\.alarmswept\.v1/.test(SRC), "the once-per-version sweep key is back");
+});
+
+t("a downloaded bundle older than the app is thrown away, not run", () => {
+  // v91: the reason he reported the same notification bug three times. The in
+  // app updater writes bundle.js into app storage; the shell serves that file
+  // in preference to the copy in the APK; and nothing compared the two. His
+  // header said 5.36.0 while the code executing was weeks older.
+  assert.match(SRC, /function versionOlderThan\(a, b\)/);
+  assert.match(SRC, /async function dropStaleBundle\(\)/);
+  // an OTA bundle is only allowed to be NEWER. equal or older is dropped.
+  const drop = sliceIn(SRC, "async function dropStaleBundle()", "// v91: FIRST, throw away");
+  assert.match(drop, /const stale = !found \|\| !versionOlderThan\(APP_VERSION, found\);/);
+  assert.match(drop, /n\.bundleClear\(\)/, "a stale bundle must actually be deleted");
+  // and it is the FIRST thing boot does, then reloads onto the shipped copy
+  assert.match(SRC, /v91: FIRST, throw away an outdated downloaded bundle/);
+  const first = SRC.indexOf("v91: FIRST, throw away an outdated downloaded bundle");
+  const trayClear = SRC.indexOf("v87: clear the notification shade ONCE per version");
+  assert.ok(first > 0 && first < trayClear, "the bundle check must run before the notification work");
+  // and it reloads exactly ONCE onto the shipped copy: a stale bundle is
+  // deleted, so a second reload means the deletion did not take effect and
+  // reloading again would loop the app forever
+  assert.match(SRC, /window\.location\.reload\(\)/);
+  assert.match(SRC, /tasksh\.bundlereloads\.v1/);
+  assert.match(SRC, /if \(n >= 1\) \{[\s\S]{0,300}return;/);
+  // one attempt per page load, so the pre-mount check cannot re-enter
+  assert.match(SRC, /let __bundleChecked = false;/);
+  assert.match(SRC, /if \(__bundleChecked\) return \{ dropped: false, reason: "already checked" \};/);
+});
+
+t("the app says which bundle it is actually running", () => {
+  // the badge was blank inside the APK (no service worker there), so a phone
+  // running old code had nothing on screen contradicting the release notes
+  const hook = sliceIn(SRC, "function useRunningVersion()", "function TypedName");
+  assert.match(hook, /if \(!cancelled && nativeShell\(\)\) setTag\(`v\$\{APP_VERSION\}`\)/);
+  // and the shell reports the version of the downloaded file it would serve
+  const java = readFileSync(join(here, "android/app/src/main/java/sh/tasks/app/BundlePlugin.java"), "utf8");
+  assert.match(java, /static String versionOf\(File f\)/);
+  assert.match(java, /APP_VERSION_PATTERN/);
+  assert.match(java, /r\.put\("version", f == null \? "" : versionOf\(f\)\)/);
 });
 
 console.log(`\nwidget.test.mjs — ${pass} passed${process.exitCode ? ", FAILURES above" : ""}`);

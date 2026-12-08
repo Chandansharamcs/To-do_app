@@ -1533,6 +1533,45 @@ a successful completion.
 
 ## Changelog
 
+**2026-10-20 — `tasksh-v91`**
+
+He said "u did nothing" for the third time about the same notification bug, and
+he was right. Two of the three faults were not in the code I was fixing.
+
+- **The app was not running the code I shipped.** The v79 in-app updater
+  downloads `bundle.js` into app storage and the WebView serves that file in
+  preference to the copy inside the APK. Nothing compared the two, so a bundle
+  downloaded once stayed in place forever: installing 5.36.0 replaced the
+  *shell*, and the WebView went on loading the weeks-old bundle it already had.
+  His header said 5.36.0 and the code executing was pre-v87 -- which is exactly
+  what the screenshots showed: cards whose body was the word `routine`, the
+  wording v87 deleted, wearing an icon v89 replaced. Every fix after that
+  download landed in a file the phone never loaded. So: `BundlePlugin` can now
+  read the version a downloaded file carries, and `dropStaleBundle()` runs
+  FIRST at boot and deletes any downloaded bundle that is not strictly newer
+  than the running app. It reloads once onto the shipped copy -- once, with a
+  stored budget, because a reload from before React mounts can otherwise loop,
+  and a stale bundle that will not delete needs to be reported, not chased.
+
+- **The badge was blank inside the APK**, because it read the service-worker
+  cache and a WebView has none. A blank badge is how a phone ran old code with
+  nothing on screen disagreeing. It now states the running build.
+
+- **The sweep ran once per version, behind the notification switch.** Alarms
+  armed by a build before v87 were never touched, and a repeating alarm keeps
+  the payload it was armed with. It now runs on every launch, unconditionally,
+  before anything is scheduled -- being switched off must not mean "leave old
+  alarms armed".
+
+- **A routine listed twice at one minute is one routine.** `foldByTime()` now
+  drops an identical name in the same slot as well as folding different names
+  into `a · b`, because his duplicate was the same routine, not two.
+
+Verified in a browser against a fake native bridge: stale bundle 5.31.0 →
+`bundleClear` called, no reload loop, sweep dispatched; newer bundle 9.99.0 →
+kept and loaded; no bundle → nothing to do. The full suite passes (widget 64,
+native 45, notif 18 with his shade replayed).
+
 **2026-10-20 — `tasksh-v90`**
 
 Three faults, two screenshots.

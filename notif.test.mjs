@@ -102,7 +102,9 @@ console.log("swept:", JSON.stringify(swept), "left:", JSON.stringify(afterSweep)
 const checks90 = [
   ["one card per start minute", [...perTime.values()].every((n) => n === 1)],
   ["two routines at 18:13 became one card", perTime.get("18:13") === 1],
-  ["that card says how many rows it stands for", (cards.find((c) => c.schedule.on.hour === 18) || {}).title === "Free period · 2 routines"],
+  // v91: two rows with the SAME NAME at the same minute are one duplicated
+  // line, not two routines -- so the card carries the name, plain, once.
+  ["a duplicated row does not repeat itself on the card", (cards.find((c) => c.schedule.on.hour === 18) || {}).title === "Free period"],
   ["the phantom is not scheduled", !cards.some((c) => /ric/i.test(c.title))],
   ["four rows made three alarms", cards.length === 3],
   ["the sweep kills stale alarms", swept.cleared >= 1 && !h.pending.has(4110)],
@@ -112,8 +114,20 @@ const checks90 = [
   ["different times get different ids", m.timeAlarmId("18:13") !== m.timeAlarmId("18:14")],
 ];
 
+// two DIFFERENT routines that happen to start together still name both
+h.pending.clear();
+await m.resyncRoutines([
+  { id: 201, label: "Study", time: "20:40", duration: 30 },
+  { id: 202, label: "Eat", time: "20:40", duration: 30 },
+]);
+const shared = [...h.pending.values()].find((n) => n.schedule && n.schedule.on.hour === 20);
+const checksMulti = [
+  ["two different routines at one minute name both", shared && shared.title === "Study · Eat"],
+  ["and they are one alarm, not two", [...h.pending.values()].filter((n) => n.schedule && n.schedule.on.hour === 20).length === 1],
+];
+
 let bad = 0;
-for (const [name, ok] of [...checks, ...checks90]) { if (!ok) bad++; console.log(ok ? "  PASS" : "  FAIL", name); }
+for (const [name, ok] of [...checks, ...checks90, ...checksMulti]) { if (!ok) bad++; console.log(ok ? "  PASS" : "  FAIL", name); }
 process.exitCode = bad ? 1 : 0;
 console.log("--- detail ---");
 for (const n of h.pending.values()) console.log(JSON.stringify({id:n.id,title:n.title,body:n.body,smallIcon:n.smallIcon}));

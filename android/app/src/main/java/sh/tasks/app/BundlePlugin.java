@@ -53,8 +53,36 @@ public class BundlePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("path", f == null ? "" : f.getAbsolutePath());
         r.put("bytes", f == null ? 0 : f.length());
+        r.put("version", f == null ? "" : versionOf(f));
         call.resolve(r);
     }
+
+    /** The app version carried by a bundle file, or "" if it cannot be read.
+     *
+     *  v91: the update path downloads `bundle.js` and the WebView serves it in
+     *  preference to the one inside the APK -- for ever, because nothing
+     *  compared the two. That is how a phone can be running 5.36.0's shell with
+     *  a bundle from weeks earlier, which is exactly what happened here: he
+     *  installed the new APK, the old downloaded bundle still loaded, and every
+     *  fix shipped after it was invisible.
+     *
+     *  The bundle states its own version in the first bytes (APP_VERSION is
+     *  emitted early), so the shell can say what is actually running instead of
+     *  asking the code that might be the problem.
+     */
+    static String versionOf(File f) {
+        try {
+            if (f == null || !f.isFile()) return "";
+            String head = headOf(f, 200_000);
+            java.util.regex.Matcher m = APP_VERSION_PATTERN.matcher(head);
+            return m.find() ? m.group(1) : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static final java.util.regex.Pattern APP_VERSION_PATTERN =
+        java.util.regex.Pattern.compile("[\"\'](5\\.[0-9]+\\.[0-9]+)[\"\']");
 
     /** Downloads `url` and, if it looks like a real bundle, installs it.
      *  Returns {ok, bytes} or {ok:false, error}. Never throws at the caller. */
