@@ -27,6 +27,17 @@ import { nativeShell } from "./quest.jsx";
 
 const UPDATE_LOG = [
   {
+    version: "5.41.0",
+    date: "2026-12-12",
+    title: "a fresh, cosy look",
+    items: [
+      "new default look: soft cards, a frosted dock, a shell-prompt header with a live caret (classic is one tap away in shop, look)",
+      "shop: 28 new cards, nav bars, headers, animated scenes and boot screens, plus five cosy themes and four cosy sets",
+      "scenes: rain, fireflies, fireplace, night sky, petals, code rain and aurora; all stop when your phone asks for less motion",
+      "try any look for 10 seconds before you buy it",
+    ],
+  },
+  {
     version: "5.40.0",
     date: "2026-12-12",
     title: "shop, reminders, brief, budgets",

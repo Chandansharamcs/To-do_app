@@ -3,6 +3,8 @@ import APP_CSS from "./styles/app.css";
 import BUTTONS_CSS from "./styles/buttons.css";
 import SHOP_CSS from "./styles/shop.css";
 import CHARTS_CSS from "./styles/charts.css";
+import SKINS_CSS from "./styles/skins.css";
+import { BootSplash, SceneLayer, useSkinApply } from "./skins.jsx";
 import { useShopEngine } from "./shopState.jsx";
 import { useReminderEngine, ReminderAlerts } from "./remindersState.jsx";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
@@ -531,6 +533,7 @@ function TodoApp() {
   const [showThemes, setShowThemes] = useState(false);
   const remEngine = useReminderEngine();
   useShopEngine();
+  const skins = useSkinApply();
 
   // Sync the schedule whenever it changes, regardless of the notification
   // toggle. Push was the original reason this existed, but the home-screen
@@ -986,7 +989,9 @@ function TodoApp() {
           onClose={() => setShowThemes(false)}
         />
       )}
-      <style>{APP_CSS}{BUTTONS_CSS}{SHOP_CSS}{CHARTS_CSS}</style>
+      <style>{APP_CSS}{BUTTONS_CSS}{SHOP_CSS}{CHARTS_CSS}{SKINS_CSS}</style>
+        <SceneLayer scene={skins.scene} />
+        <BootSplash boot={skins.boot} />
       <ReminderAlerts alerts={remEngine.alerts} dismiss={remEngine.dismiss} snooze={remEngine.snooze} open={() => window.dispatchEvent(new CustomEvent("tasksh-open-tool", { detail: "reminders" }))} />
 
       <div className="panel">

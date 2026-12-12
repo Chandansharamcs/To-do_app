@@ -169,6 +169,13 @@ await test("clear everything, type the code, get it all back", async () => {
   await page.goto(BASE, { waitUntil: "networkidle" });
   await openVault(page);
   await cloudBtn(page, "turn on").click();
+  // AI keys are excluded from a backup unless this switch is on -- a recovery
+  // code alone must never hand over the key. This test is about the restore, so
+  // it turns the switch on, the way the person who wants their key back would.
+  await page.locator(".cloud-keys-opt input").check();
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("tasksh.cloud.v1") || "{}").withKeys), true,
+    "the include-keys switch did not stick");
   const code = (await page.locator(".cloud-key").innerText()).trim();
   await cloudBtn(page, "back up now").click();
   await page.waitForTimeout(1200);
@@ -246,8 +253,14 @@ await test("the update row reports the running build and offers a code-only refr
   await page.waitForTimeout(900);
   await openVault(page);
 
-  const version = await page.locator(".update-card .note-when").innerText();
+  // Two cards share the .update-card class: APP-UPDATE (the running build) and
+  // UPDATE-LOG ("you are here"). This test is about the update row.
+  const row = page.locator(".update-card").filter({ has: page.locator(".note-prompt", { hasText: "~/build" }) });
+  const version = await row.locator(".note-when").innerText();
   assert.match(version, /^v\d+$/, `version badge reads "${version}"`);
+  // and the update log names the same build as "you are here"
+  const logVersion = await page.locator(".upd-card .note-when").innerText();
+  assert.match(logVersion, /^\d+\.\d+\.\d+$/, `update log header reads "${logVersion}"`);
 
   // arming is required: one stray tap must not drop the cache mid-session
   await updateBtn(page, "reload app code").click();

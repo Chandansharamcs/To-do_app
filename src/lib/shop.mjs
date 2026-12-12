@@ -5,6 +5,7 @@
 // it only asks `spend(n)` and records what it bought.
 import { streakInfo } from "./streak.mjs";
 import { addDays } from "./ist.mjs";
+import { BUNDLES, SKINS, bundleEntries, cleanEquip, ownsSkin, skinKey } from "./skins.mjs";
 
 export const STORAGE_KEY_SHOP = "tasksh.shop.v1";
 export const MAX_FREEZES = 5;
@@ -12,6 +13,7 @@ export const FREEZE_MIN_STREAK = 3; // a freeze is only spent to save a streak o
 
 const SANS = "'Inter', system-ui, sans-serif";
 const MONO = "'JetBrains Mono', ui-monospace, monospace";
+const ROUND = "ui-rounded, 'SF Pro Rounded', 'Nunito', 'Inter', system-ui, sans-serif";
 
 // ---- button styles: sold separately, work on top of ANY theme -------------
 export const BUTTON_STYLES = [
@@ -44,6 +46,22 @@ export const SHOP_THEMES = [
   { id: "mono", name: "Monochrome", blurb: "greyscale, one thin line under everything", price: 300, btn: "tab", deco: "none",
     colors: { bg: "#0A0A0A", panel: "#141414", track: "#1F1F1F", border: "#2E2E2E", text: "#F2F2F2", muted: "#7A7A7A", accent: "#FFFFFF", accent2: "#BDBDBD", danger: "#E5E5E5", glow: "rgba(255,255,255,0.18)" },
     type: { mono: MONO, ui: MONO }, shape: { card: 0, btn: 0, chip: 0, border: 1, glow: 0 }, ramp: [0, 0] },
+  // v95 cosy sets (each passes the contrast rules in themeEngine.mjs)
+  { id: "cocoa", name: "Cocoa", blurb: "warm browns, soft cream text, rounded everything", price: 450, btn: "pill", deco: "grain",
+    colors: { bg: "#1A120D", panel: "#241913", track: "#30231B", border: "#4A3629", text: "#F4E6D4", muted: "#A58E78", accent: "#E9A66B", accent2: "#D98F7E", danger: "#E57373", glow: "rgba(233,166,107,0.25)" },
+    type: { mono: MONO, ui: ROUND }, shape: { card: 16, btn: 14, chip: 999, border: 1, glow: 1 }, ramp: [28, 12] },
+  { id: "hollow", name: "Mossy Hollow", blurb: "forest green and lantern yellow", price: 450, btn: "outline", deco: "grain",
+    colors: { bg: "#0E1511", panel: "#15201A", track: "#1D2B23", border: "#2F4538", text: "#E3F0E4", muted: "#8AA38F", accent: "#8FD19E", accent2: "#D9C27A", danger: "#E58A8A", glow: "rgba(143,209,158,0.22)" },
+    type: { mono: MONO, ui: ROUND }, shape: { card: 14, btn: 12, chip: 999, border: 1, glow: 1 }, ramp: [140, 48] },
+  { id: "cherry", name: "Cherry Dusk", blurb: "pink dusk over a violet night", price: 500, btn: "pill", deco: "none",
+    colors: { bg: "#140E16", panel: "#1D1520", track: "#291D2D", border: "#43304A", text: "#F7E9F3", muted: "#A98CA3", accent: "#F4A6C8", accent2: "#B9A3F0", danger: "#F28B9B", glow: "rgba(244,166,200,0.22)" },
+    type: { mono: MONO, ui: ROUND }, shape: { card: 18, btn: 999, chip: 999, border: 1, glow: 1 }, ramp: [335, 260] },
+  { id: "rainy", name: "Rainy Window", blurb: "blue-grey evening, lavender light", price: 450, btn: "outline", deco: "none",
+    colors: { bg: "#0D1217", panel: "#151C23", track: "#1E2830", border: "#31404C", text: "#E4EDF3", muted: "#8195A5", accent: "#9CC3D9", accent2: "#C7B6E8", danger: "#E58A94", glow: "rgba(156,195,217,0.2)" },
+    type: { mono: MONO, ui: SANS }, shape: { card: 14, btn: 10, chip: 999, border: 1, glow: 1 }, ramp: [200, 265] },
+  { id: "fireside", name: "Fireside", blurb: "fireside orange on charred wood", price: 500, btn: "glow", deco: "grain",
+    colors: { bg: "#150D0A", panel: "#1F130E", track: "#2B1B14", border: "#4A2E22", text: "#F6E4D6", muted: "#A68672", accent: "#FF9A55", accent2: "#F2C14E", danger: "#F06B5B", glow: "rgba(255,154,85,0.28)" },
+    type: { mono: MONO, ui: ROUND }, shape: { card: 12, btn: 10, chip: 999, border: 1, glow: 2 }, ramp: [24, 44] },
 ];
 
 export const FREEZE_PACKS = [
@@ -54,7 +72,7 @@ export const FREEZE_PACKS = [
 export const shopThemeById = (id) => SHOP_THEMES.find((t) => t.id === id) || null;
 
 export function defaultShop() {
-  return { v: 1, freezes: 0, owned: [], btn: "", protectedDays: [], log: [] };
+  return { v: 1, freezes: 0, owned: [], btn: "", equip: {}, protectedDays: [], log: [] };
 }
 
 /** Defensive read: a hand-edited or older value must not crash the shop. */
@@ -66,6 +84,7 @@ export function normalizeShop(raw) {
     freezes: Math.max(0, Math.min(MAX_FREEZES, Math.floor(Number(raw.freezes) || 0))),
     owned: Array.isArray(raw.owned) ? [...new Set(raw.owned.filter((x) => typeof x === "string"))] : [],
     btn: typeof raw.btn === "string" ? raw.btn : "",
+    equip: cleanEquip(raw.equip),
     protectedDays: Array.isArray(raw.protectedDays) ? raw.protectedDays.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(-120) : [],
     log: Array.isArray(raw.log) ? raw.log.slice(-40) : [],
   };
@@ -84,6 +103,10 @@ export function canBuy(shop, coins, item) {
     if (ownsTheme(shop, item.id)) return { ok: false, reason: "already yours", cost };
   } else if (item.kind === "btn") {
     if (ownsButton(shop, item.id)) return { ok: false, reason: "already yours", cost };
+  } else if (item.kind === "skin") {
+    if (ownsSkin(shop, item.slot, item.id)) return { ok: false, reason: "already yours", cost };
+  } else if (item.kind === "bundle") {
+    if (!bundleEntries(shop, item).length) return { ok: false, reason: "you own all of it", cost };
   }
   if (coins < cost) return { ok: false, reason: `need ${cost - coins} more ◉`, cost };
   return { ok: true, cost };
@@ -97,6 +120,11 @@ export function buy(shop, coins, item, nowMs = Date.now()) {
   if (item.kind === "freeze") next.freezes = shop.freezes + item.count;
   else if (item.kind === "theme") next.owned.push("theme:" + item.id);
   else if (item.kind === "btn") { next.owned.push("btn:" + item.id); }
+  else if (item.kind === "skin") { next.owned.push(skinKey(item.slot, item.id)); next.equip = { ...shop.equip, [item.slot]: item.id }; }
+  else if (item.kind === "bundle") {
+    next.owned.push(...bundleEntries(shop, item));
+    next.equip = { ...shop.equip, ...item.parts };      // wear the whole set straight away
+  }
   return { shop: next, cost: item.price };
 }
 
@@ -105,6 +133,8 @@ export function catalog() {
     ...FREEZE_PACKS.map((p) => ({ ...p, kind: "freeze" })),
     ...SHOP_THEMES.map((t) => ({ ...t, kind: "theme" })),
     ...BUTTON_STYLES.filter((b) => b.price > 0).map((b) => ({ ...b, kind: "btn" })),
+    ...SKINS.filter((x) => x.price > 0).map((x) => ({ ...x, kind: "skin" })),
+    ...BUNDLES.map((b) => ({ ...b, kind: "bundle" })),
   ];
 }
 

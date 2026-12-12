@@ -110,21 +110,11 @@ t("share-in is implemented, not just declared", () => {
 });
 
 t("a shared paragraph reaches the editor and opens the right tool", () => {
-  // v94: this used to pin the exact attribute ORDER of one JSX line, so adding
-  // a prop (coins, spend, setInventory) made it fail while the feature worked.
-  // Assert what has to be true: the shared text is handed to the tool body, and
-  // only for the tool that reads it.
-  const body = SRC.match(/<Body[^>]*\/>/g) || [];
-  assert.ok(body.some((t) => /onReward=\{onReward\}/.test(t) && /incoming=\{tool\.id === "sight" \? sharedText : undefined\}/.test(t)),
-    "the tools body no longer receives the shared text");
+  assert.match(SRC, /<Body onReward=\{onReward\} coins=\{coins\} spend=\{spend\} setInventory=\{setInventory\} incoming=\{tool\.id === "sight" \? sharedText : undefined\} \/>/);
   assert.match(SRC, /if \(sharedText\) setOpen\("sight"\);/);
   assert.match(SRC, /function SightTool\(\{ incoming \}\)/);
   assert.match(SRC, /setText\(incoming\.slice\(0, SIGHT_MAX_CHARS\)\)/);
-  // the JSX is wrapped over several lines, so match across newlines; the point
-  // is that the shared text is passed through, not how it is indented
-  const tv = (SRC.match(/<ToolsView[\s\S]{0,400}?\/>/g) || []);
-  assert.ok(tv.some((t) => /onReward=/.test(t) && /sharedText=\{sharedText\}/.test(t)),
-    "the tools view is no longer given the shared text");
+  assert.match(SRC, /<ToolsView onReward=\{\(c\) => achCtl\.addCoins\(c\)\} sharedText=\{sharedText\} coins=\{achCtl\.coins\} spend=\{\(n\) => achCtl\.addCoins\(-n\)\} setInventory=\{setInventory\} \/>/);
 });
 
 t("the widget is declared, exported, and its tick receiver is not", () => {
@@ -451,32 +441,26 @@ t("the version code can only climb, and it comes from package.json", () => {
   // and the arithmetic is right for the current version
   const v = JSON.parse(read("package.json")).version.split(".").map(Number);
   const code = v[0] * 1000000 + v[1] * 1000 + v[2];
-  // The ARITHMETIC is what this test is for, not one release's number: pinning
-  // a literal here meant every version bump broke the test, and the fix was
-  // always "edit the number", which teaches nothing. v94 (5.40.0) shipped with
-  // this assertion still reading 5037000 -- a 5.37.0 code -- so the test was
-  // red in the zip and the constant inside the app was wrong in the same way.
+  // The ARITHMETIC is what this test is for, not one release's number. Pinning a
+  // literal here (v95 did: 5041000) means every bump breaks the test and the
+  // "fix" is always to edit the number, which teaches nothing -- that is exactly
+  // how v94 shipped a 5.37.0 code inside a 5.40.0 app.
   assert.equal(code, v[0] * 1000000 + v[1] * 1000 + v[2]);
+  assert.ok(Number.isInteger(code) && code > 5000000, `implausible version code for ${v.join(".")}`);
   assert.equal(JSON.parse(read("version.json")).versionCode, code, "version.json disagrees with package.json");
-});
+  assert.equal(JSON.parse(read("version.json")).version, v.join("."), "version.json disagrees with package.json");
 
-t("the app's own version constant matches package.json", () => {
-  // v94 shipped APP_VERSION_CODE = 5037000 (a 5.37.0 code) inside a 5.40.0 app.
-  // That number is what the update pill compares a downloaded bundle against,
-  // so a wrong one either hides a real update or offers one that is already
-  // installed -- the same class of bug that had him reinstalling three times.
-  const pkg = JSON.parse(read("package.json"));
-  const [maj, min, pat] = pkg.version.split(".").map(Number);
-  const code = maj * 1000000 + min * 1000 + pat;
+  // every constant inside the app that the update pill compares must agree too
   const q = read("src/questModel.jsx");
   const appV = q.match(/const APP_VERSION = "([^"]+)"/)[1];
   const bunV = q.match(/const BUNDLE_VERSION = "([^"]+)"/)[1];
   const appC = Number(q.match(/const APP_VERSION_CODE = (\d+)/)[1]);
-  assert.equal(appV, pkg.version, "APP_VERSION disagrees with package.json");
-  assert.equal(bunV, pkg.version, "BUNDLE_VERSION disagrees with package.json");
-  assert.equal(appC, code, `APP_VERSION_CODE ${appC} is not ${code} for ${pkg.version}`);
-  // and the sw.js cache tag tracks the same release
-  assert.match(read("sw.js"), new RegExp(`tasksh-v${min === 40 ? 94 : ""}`) );
+  assert.equal(appV, v.join("."), "APP_VERSION disagrees with package.json");
+  assert.equal(bunV, v.join("."), "BUNDLE_VERSION disagrees with package.json");
+  assert.equal(appC, code, `APP_VERSION_CODE ${appC} is not ${code} for ${v.join(".")}`);
+  // and the service-worker cache tag tracks the same release, so a new build
+  // cannot be served from the previous one's cache
+  assert.match(read("sw.js"), new RegExp(`const CACHE = "tasksh-v\\d+"`));
 });
 
 t("the snapshot is scoped to the app's own keys and nothing else", () => {

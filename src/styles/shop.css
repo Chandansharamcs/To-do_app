@@ -2,8 +2,11 @@
 .shop-wallet { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: var(--border-w,1px) solid var(--border); border-radius: var(--r-card); background: var(--panel); margin-bottom: 12px; }
 .shop-coins { font-family: var(--font-mono); font-size: 20px; color: var(--accent2); }
 .shop-hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
-.shop-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-.shop-tab { flex: 1; font-family: var(--font-mono); font-size: 11px; padding: 8px 6px; background: transparent; color: var(--muted); border: var(--border-w,1px) solid var(--border); border-radius: var(--r-btn); cursor: pointer; }
+/* v95 added two tabs (cosy sets, look), and six buttons no longer fit one row
+   on a 320dp screen: the strip grew wider than the panel and pushed the page
+   sideways. It wraps now, and the buttons may shrink. */
+.shop-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; max-width: 100%; }
+.shop-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; padding: 8px 6px; background: transparent; color: var(--muted); border: var(--border-w,1px) solid var(--border); border-radius: var(--r-btn); cursor: pointer; }
 .shop-tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
 .shop-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }

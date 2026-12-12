@@ -3,6 +3,7 @@ import { istParts } from "./lib/ist.mjs";
 import React, { useState } from "react";
 import { sound } from "./sound.jsx";
 import { useShop, purchase } from "./shopState.jsx";
+import { BUNDLES, SKINS, SLOTS, SLOT_LABEL, bundleEntries, bundleValue, resolveSkins, skinKey, ownsSkin } from "./lib/skins.mjs";
 import { FREEZE_PACKS, SHOP_THEMES, BUTTON_STYLES, MAX_FREEZES, FREEZE_MIN_STREAK, canBuy, ownsTheme, ownsButton } from "./lib/shop.mjs";
 
 // SHOP (v92): coins buy streak freezes, whole theme sets and button styles.
@@ -22,7 +23,7 @@ function CoinHistory({ coins }) {
   );
 }
 
-const TABS = [["freezes", "freezes"], ["themes", "theme sets"], ["buttons", "buttons"], ["history", "history"]];
+const TABS = [["freezes", "freezes"], ["bundles", "cosy sets"], ["look", "look"], ["themes", "theme sets"], ["buttons", "buttons"], ["history", "history"]];
 
 /** A live mock of a theme/button style, scoped with inline custom properties so
  *  it never touches the real app's colours. */
@@ -58,13 +59,68 @@ function BuyButton({ item, shop, coins, spend, update, say }) {
     if (!armed) { setArmed(true); sound.click(); setTimeout(() => setArmed(false), 3000); return; }
     const r = purchase(item, coins, spend, update);
     setArmed(false);
-    if (r.ok) { sound.success(); say(`bought ${item.name} for ${r.cost} ◉`); } else { sound.error(); say(r.reason || "could not buy that"); }
+    if (r.ok) { if (item.kind === "bundle") window.dispatchEvent(new CustomEvent("tasksh-set-theme", { detail: item.theme })); sound.success(); say(`bought ${item.name} for ${r.cost} ◉`); } else { sound.error(); say(r.reason || "could not buy that"); }
   };
   return (
     <button type="button" className={`shop-btn ${armed ? "confirm" : ""}`} onClick={click} disabled={!chk.ok && chk.reason === "already yours"}
       aria-label={`${armed ? "Confirm buying" : "Buy"} ${item.name} for ${item.price} coins`}>
       {armed ? `confirm ${item.price} ◉` : `${item.price} ◉`}
     </button>
+  );
+}
+
+// LOOK (v95): cards, nav bars, headers, scenes and boot screens, each bought on its own.
+function LookTab({ shop, coins, spend, update, say }) {
+  const eq = resolveSkins(shop);
+  const wear = (slot, id) => { update((s) => ({ ...s, equip: { ...s.equip, [slot]: id } })); sound.click(); say(`${SLOT_LABEL[slot].replace(/s$/, "")} applied`); };
+  const tryIt = (slot, id) => { window.dispatchEvent(new CustomEvent("tasksh-skin-preview", { detail: { [slot]: id } })); sound.click(); say("previewing for 10 seconds"); };
+  return (
+    <div className="look">
+      {SLOTS.map((slot) => (
+        <div key={slot} className="look-slot">
+          <div className="shop-hint">{SLOT_LABEL[slot]}</div>
+          <div className="look-grid">
+            {SKINS.filter((x) => x.slot === slot).map((x) => {
+              const own = ownsSkin(shop, slot, x.id), on = eq[slot] === x.id;
+              return (
+                <div key={x.id} className={`look-item ${on ? "on" : ""}`}>
+                  <b>{x.name}</b><span>{x.blurb}</span>
+                  <div className="look-actions">
+                    {own ? <button type="button" className="shop-btn" disabled={on} onClick={() => wear(slot, x.id)}>{on ? "in use" : "use"}</button>
+                      : <><button type="button" className="shop-btn ghost" onClick={() => tryIt(slot, x.id)}>try</button>
+                        <BuyButton item={{ ...x, kind: "skin" }} shop={shop} coins={coins} spend={spend} update={update} say={say} /></>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BundlesTab({ shop, coins, spend, update, say }) {
+  return (
+    <div className="look">
+      <div className="shop-hint">a whole mood in one go: theme, cards, nav, header, scene and boot screen, cheaper than buying the parts</div>
+      {BUNDLES.map((b) => {
+        const th = SHOP_THEMES.find((t) => t.id === b.theme) || { name: b.theme, price: 0 };
+        const value = bundleValue(b, th.price), left = bundleEntries(shop, b).length;
+        return (
+          <div key={b.id} className="bundle">
+            <div className="shop-name">{b.name}</div>
+            <div className="shop-blurb">{b.blurb}</div>
+            <div className="save">{th.name} theme + {Object.values(b.parts).join(" · ")} · worth {value} ◉</div>
+            <div className="shop-row">
+              {left === 0 ? <span className="shop-price">you own it all</span>
+                : <><span className="shop-price">{b.price} ◉ <span className="save">save {value - b.price}</span></span>
+                  <BuyButton item={{ ...b, kind: "bundle" }} shop={shop} coins={coins} spend={spend} update={update} say={say} /></>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -140,6 +196,8 @@ function ShopTool({ coins = 0, spend = () => {} }) {
         </div>
       )}
 
+      {tab === "look" && <LookTab shop={shop} coins={coins} spend={spend} update={update} say={say} />}
+      {tab === "bundles" && <BundlesTab shop={shop} coins={coins} spend={spend} update={update} say={say} />}
       {tab === "history" && <CoinHistory coins={coins} />}
       {tab === "buttons" && (
         <>

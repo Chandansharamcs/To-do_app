@@ -1,0 +1,172 @@
+/* v95 skins. Selectors hang off <html data-card/nav/head/scene/boot> (src/skins.jsx).
+   "classic" has no rules on purpose: it is the original look, untouched. */
+:root { --card-sel: 1; }
+
+/* ================= CARDS =================
+   every surface that behaves like a card */
+/* fresh (default): soft corners, hairline border, faint inner glow */
+html[data-card="fresh"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border-radius: calc(var(--r-card) + 4px);
+  border-color: color-mix(in srgb, var(--border) 70%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, var(--text)) 0%, var(--panel) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 6px 18px -12px rgba(0,0,0,.6);
+}
+html[data-card="fresh"] :is(.tool-card, .shop-card, .daily-card):hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+
+html[data-card="paper"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border-radius: calc(var(--r-card) + 6px);
+  background: color-mix(in srgb, var(--panel) 80%, var(--text) 8%);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--text) 8%, transparent), 0 14px 22px -14px rgba(0,0,0,.7);
+}
+html[data-card="glass"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border-radius: calc(var(--r-card) + 8px);
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+html[data-card="stitched"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border-radius: calc(var(--r-card) + 6px);
+  border: 1px solid transparent;
+  background: var(--panel);
+  outline: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: -7px;
+}
+/* brackets: no box, just four corners drawn as an inline svg */
+html[data-card="bracket"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border: 0; border-radius: 0; background: color-mix(in srgb, var(--panel) 60%, transparent); position: relative; box-shadow: none;
+  --br: var(--accent);
+  background-image:
+    linear-gradient(var(--br), var(--br)), linear-gradient(var(--br), var(--br)),
+    linear-gradient(var(--br), var(--br)), linear-gradient(var(--br), var(--br)),
+    linear-gradient(var(--br), var(--br)), linear-gradient(var(--br), var(--br)),
+    linear-gradient(var(--br), var(--br)), linear-gradient(var(--br), var(--br));
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+}
+html[data-card="pixel"] :is(.hero-card, .daily-card, .rv-card, .task-row, .tool-card, .shop-card, .timeline-wrap) {
+  border: 0; border-radius: 0; background: var(--panel);
+  box-shadow: 0 -3px 0 0 var(--border), 0 3px 0 0 var(--border), -3px 0 0 0 var(--border), 3px 0 0 0 var(--border);
+  margin-block: 3px;
+}
+
+/* ================= NAV =================
+   fresh: frosted dock with a lit active tab */
+html[data-nav="fresh"] .tabs {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  box-shadow: 0 10px 28px -12px rgba(0,0,0,.7), inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+}
+html[data-nav="fresh"] .tabs button.active { color: var(--accent); }
+html[data-nav="fresh"] .tabs button.active::after { box-shadow: 0 0 10px var(--glow); }
+
+html[data-nav="pebble"] .tabs { background: transparent; border: 0; box-shadow: none; gap: 6px; }
+html[data-nav="pebble"] .tabs button { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 12px -8px rgba(0,0,0,.7); }
+html[data-nav="pebble"] .tabs button.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+html[data-nav="pebble"] .tabs button.active svg, html[data-nav="pebble"] .tabs button.active .tab-label { color: var(--bg); }
+
+html[data-nav="tmux"] .tabs { border-radius: 0; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 0; border-top: 2px solid var(--accent); box-shadow: none; font-family: var(--font-mono); }
+html[data-nav="tmux"] .tabs button { border-radius: 0; }
+html[data-nav="tmux"] .tabs button.active { background: var(--accent); color: var(--bg); }
+html[data-nav="tmux"] .tabs button.active svg, html[data-nav="tmux"] .tabs button.active .tab-label { color: var(--bg); }
+
+html[data-nav="led"] .tab-label { display: none; }
+html[data-nav="led"] .tabs button.active .tab-dot { background: var(--accent); box-shadow: 0 0 10px 2px var(--glow); width: 6px; height: 6px; }
+
+html[data-nav="ticket"] .tabs { background: transparent; border: 0; box-shadow: none; gap: 3px; }
+html[data-nav="ticket"] .tabs button { background: var(--panel); border: 1px dashed var(--border); border-radius: 4px 4px 0 0; }
+html[data-nav="ticket"] .tabs button.active { background: var(--track); border-style: solid; border-color: var(--accent); color: var(--accent); }
+
+/* ================= HEADER ================= */
+/* fresh: a shell prompt "~/tasks.sh ❯" with a blinking caret after the name */
+html[data-head="fresh"] .titlebar { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--panel)), var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+html[data-head="fresh"] .titlebar-left::after { content: "❯"; color: var(--accent); margin-left: 2px; animation: sk-blink 1.1s steps(1) infinite; }
+/* the prompt caret is decoration, and at 320dp it pushed the clock off the
+   right edge; the narrow screens that cannot afford it do not get it */
+html[data-head="fresh"] .titlebar-left { min-width: 0; }
+html[data-head="fresh"] .titlebar .clock { flex: 0 0 auto; }
+@media (max-width: 359px) { html[data-head="fresh"] .titlebar-left::after { display: none; } }
+
+html[data-head="ribbon"] .titlebar {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border: 0;
+  border-bottom: 3px double color-mix(in srgb, var(--accent) 60%, transparent);
+  -webkit-mask: radial-gradient(circle 5px at 50% 100%, #0000 97%, #000) 0 100% / 14px 100% repeat-x, linear-gradient(#000, #000) 0 0 / 100% calc(100% - 5px) no-repeat;
+          mask: radial-gradient(circle 5px at 50% 100%, #0000 97%, #000) 0 100% / 14px 100% repeat-x, linear-gradient(#000, #000) 0 0 / 100% calc(100% - 5px) no-repeat;
+  padding-bottom: 8px;
+}
+html[data-head="banner"] .titlebar { border: 0; border-bottom: 0; background: var(--panel); box-shadow: inset 0 0 0 3px var(--border), inset 0 0 0 5px var(--panel), inset 0 0 0 6px var(--border); }
+html[data-head="status"] .titlebar { background: var(--accent); color: var(--bg); border: 0; font-family: var(--font-mono); }
+html[data-head="status"] .titlebar * { color: inherit; }
+html[data-head="status"] .titlebar .dot { background: var(--bg); opacity: .5; }
+html[data-head="status"] .titlebar-icon-btn { background: color-mix(in srgb, var(--bg) 16%, transparent); border-color: color-mix(in srgb, var(--bg) 45%, transparent); }
+html[data-head="status"] .titlebar input { background: color-mix(in srgb, var(--bg) 16%, transparent); }
+html[data-head="marquee"] .titlebar-left { overflow: hidden; max-width: 55%; white-space: nowrap; }
+html[data-head="marquee"] .titlebar-left > * { animation: sk-marquee 14s linear infinite; }
+/* the marquee slides the caret in from the right, which would otherwise park it
+   on top of the clock */
+html[data-head="marquee"] .titlebar-left::after { content: none; }
+
+@keyframes sk-blink { 50% { opacity: 0; } }
+@keyframes sk-marquee { 0% { transform: translateX(60%); } 100% { transform: translateX(-120%); } }
+
+/* a terminal caret after every card heading, in the two terminal-ish looks */
+html[data-card="fresh"] .rv-card h4::after, html[data-card="bracket"] .rv-card h4::after { content: "▌"; margin-left: 4px; color: var(--accent); animation: sk-blink 1.1s steps(1) infinite; }
+
+/* ================= SCENES ================= */
+.scene-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; opacity: .55; }
+.sc { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.sc-rain .sc-drop { stroke: var(--chart-1, #9cc3d9); stroke-width: .12; opacity: .7; animation: sc-fall linear infinite; }
+@keyframes sc-fall { to { transform: translate(-3px, 112px); } }
+
+.sc-fireflies i, .sc-embers i { position: absolute; border-radius: 50%; animation: sc-rise linear infinite; }
+.sc-fireflies i { width: 5px; height: 5px; background: var(--accent2); box-shadow: 0 0 10px 3px var(--accent2); opacity: 0; animation-name: sc-fly; }
+@keyframes sc-fly { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: .9; } 80% { opacity: .7; } 100% { transform: translate(var(--dx), -45vh); opacity: 0; } }
+.sc-embers i { bottom: -6px; background: #ffb066; box-shadow: 0 0 6px 1px #ff8a3d; opacity: 0; }
+@keyframes sc-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx), -85vh); opacity: 0; } }
+.sc-hearth { position: absolute; left: 0; right: 0; bottom: 0; height: 28%; background: radial-gradient(ellipse at 50% 120%, rgba(255,140,60,.55), rgba(255,140,60,0) 70%); animation: sc-flicker 3.2s ease-in-out infinite alternate; }
+@keyframes sc-flicker { 0% { opacity: .75; } 50% { opacity: 1; } 100% { opacity: .8; } }
+
+.sc-stars .sc-star { fill: var(--text); animation: sc-twinkle ease-in-out infinite; }
+@keyframes sc-twinkle { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+.sc-stars .sc-shoot { stroke: var(--text); stroke-width: .18; stroke-linecap: round; opacity: 0; animation: sc-shoot 11s ease-in infinite; }
+@keyframes sc-shoot { 0%, 92% { opacity: 0; transform: translate(0, 0); } 94% { opacity: 1; } 100% { opacity: 0; transform: translate(-22px, 16px); } }
+
+.sc-petals svg { position: absolute; top: -20px; fill: #f4a6c8; opacity: .85; animation: sc-drift linear infinite; }
+@keyframes sc-drift { 0% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(var(--dx), 55vh) rotate(160deg); } 100% { transform: translate(calc(var(--dx) * -.4), 112vh) rotate(340deg); } }
+
+.sc-matrix span { position: absolute; top: -60%; white-space: pre; font: 11px/1.15 var(--font-mono); color: #3ddc84; text-shadow: 0 0 6px #3ddc84; animation: sc-code linear infinite; writing-mode: horizontal-tb; }
+@keyframes sc-code { to { transform: translateY(165%); } }
+
+.sc-aurora i { position: absolute; left: -20%; right: -20%; height: 40%; filter: blur(40px); opacity: .55; animation: sc-sway 12s ease-in-out infinite alternate; }
+.sc-aurora i:nth-child(1) { top: 2%; background: var(--accent); }
+.sc-aurora i:nth-child(2) { top: 18%; background: var(--accent2); animation-delay: -4s; }
+.sc-aurora i:nth-child(3) { top: 34%; background: var(--chart-3, var(--accent)); animation-delay: -8s; opacity: .35; }
+@keyframes sc-sway { 0% { transform: translateX(-8%) skewX(-6deg); } 100% { transform: translateX(8%) skewX(6deg); } }
+
+/* ================= BOOT ================= */
+.boot-splash { position: fixed; inset: 0; z-index: 9000; background: var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 8vh 9vw; animation: sk-fade-in .15s ease-out; }
+.boot-text { margin: 0; font: 13px/1.7 var(--font-mono); color: var(--accent); white-space: pre-wrap; }
+.boot-skip { position: absolute; bottom: 6vh; left: 0; right: 0; text-align: center; font: 10px var(--font-mono); color: var(--muted); }
+@keyframes sk-fade-in { from { opacity: 0; } }
+
+/* motion off: no scenes moving, no caret blink, no marquee, instant everything */
+@media (prefers-reduced-motion: reduce) {
+  .scene-layer *, .scene-layer { animation: none !important; }
+  html[data-head] .titlebar-left::after, .rv-card h4::after, html[data-head] .titlebar-left > * { animation: none !important; }
+}
+.scene-layer.still * { animation: none !important; }
+
+/* ================= SHOP: look tab ================= */
+.look-slot { display: grid; gap: 6px; }
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.look-item { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel); font: 11px var(--font-mono); }
+.look-item.on { border-color: var(--accent); }
+.look-item b { font-weight: 600; color: var(--text); }
+.look-item span { color: var(--muted); font-size: 10px; }
+.look-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bundle { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-card); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--panel)); }
+.bundle .save { color: var(--accent2); font: 10px var(--font-mono); }
