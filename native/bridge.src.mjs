@@ -24,6 +24,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { buildReminderJobs, SLOT_SNOOZE } from "../src/lib/reminderJobs.mjs";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 
 /** The Java plugin in android/app/src/main/java/sh/tasks/app/SharePlugin.java.
@@ -39,6 +40,10 @@ const Bundle = registerPlugin("Bundle");
  *  and the rule list -- the 15-second watch itself runs in Java. */
 const Block = registerPlugin("Block");
 
+// v92: reminders live in their own id range so the routine sweeps (which cancel
+// "everything that is not the night check") can never touch them.
+// reminder alarms live at ids >= 1,000,000 (src/lib/reminderJobs.mjs); routine sweeps must never touch them
+const isReminderId = (id) => id >= 1000000;
 const NIGHT_ID = 7303;      // 03:0x -- one fixed id, rescheduled, never stacked
 const SNAPSHOT = "tasksh-snapshot.json";
 
@@ -371,7 +376,7 @@ async function clearRoutineAlarms() {
     // (a) what is waiting to fire
     const p = await LocalNotifications.getPending();
     const all = ((p && p.notifications) || []).map((n) => n.id);
-    const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091);
+    const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091 && !isReminderId(id));
     if (kills.length) {
       await LocalNotifications.cancel({ notifications: kills.map((id) => ({ id })) });
       cleared = kills.length;
@@ -389,7 +394,7 @@ async function clearRoutineAlarms() {
     const delivered = await LocalNotifications.getDeliveredNotifications();
     const keep = new Set([NIGHT_ID, 9091]);
     const stale = ((delivered && delivered.notifications) || [])
-      .filter((n) => !keep.has(n.id))
+      .filter((n) => !keep.has(n.id) && !isReminderId(n.id))
       .map((n) => ({ id: n.id }));
     if (stale.length) {
       await LocalNotifications.removeDeliveredNotifications({ notifications: stale });
@@ -408,11 +413,78 @@ async function clearRoutineAlarms() {
  *  any list the app still holds, so nothing can name it. It has to be swept by
  *  asking the OS what it is holding. Used once per version on first launch,
  *  before the current list is scheduled. */
+/** v94: (re)arms every reminder. `list` is toSyncShape() from the app. The job
+ *  maths is src/lib/reminderJobs.mjs (unit-tested); this only talks to the OS.
+ *  Reminders ring on their own high-importance channel with Snooze / Done buttons. */
+const REMINDER_CHANNEL = "reminders";
+const REMINDER_ACTIONS = "REMINDER";
+let remSetup = false;
+async function setupReminderUi() {
+  if (remSetup) return;
+  remSetup = true;
+  try {
+    await LocalNotifications.createChannel({ id: REMINDER_CHANNEL, name: "Reminders", description: "your reminders", importance: 5, visibility: 1, vibration: true, lights: true });
+  } catch { /* older plugin: falls back to the default channel */ }
+  try {
+    await LocalNotifications.registerActionTypes({ types: [{ id: REMINDER_ACTIONS, actions: [{ id: "snooze", title: "Snooze 10 min" }, { id: "done", title: "Done", destructive: false }] }] });
+    LocalNotifications.addListener("localNotificationActionPerformed", async (ev) => {
+      try {
+        const n = ev && ev.notification;
+        if (!n || !n.extra || !n.extra.reminder || !n.extra.base) return;
+        if (ev.actionId === "snooze") {
+          // snoozed from the shade, with the app closed: a plain one-shot 10 minutes out
+          await LocalNotifications.schedule({ notifications: [{ id: n.extra.base + SLOT_SNOOZE, title: n.title, body: n.body, smallIcon: "ic_stat_tasksh", channelId: REMINDER_CHANNEL, actionTypeId: REMINDER_ACTIONS, extra: n.extra, schedule: { at: new Date(Date.now() + 10 * 60000), allowWhileIdle: true } }] });
+        }
+      } catch { /* never throw out of a notification callback */ }
+    });
+  } catch { /* actions are a nicety */ }
+}
+async function scheduleReminders(list) {
+  const out = { ok: true, armed: 0, failed: 0 };
+  try {
+    await setupReminderUi();
+    const p = await LocalNotifications.getPending();
+    const old = ((p && p.notifications) || []).map((n) => n.id).filter(isReminderId);
+    if (old.length) await LocalNotifications.cancel({ notifications: old.map((id) => ({ id })) });
+    const notifications = buildReminderJobs(list, Date.now()).map((j) => ({
+      id: j.id, title: j.title, body: j.body, smallIcon: "ic_stat_tasksh", channelId: REMINDER_CHANNEL, actionTypeId: REMINDER_ACTIONS,
+      extra: { reminder: j.reminderId, base: j.base },
+      schedule: j.at ? { at: new Date(j.at), allowWhileIdle: true } : { on: j.on, repeats: true, allowWhileIdle: true },
+    }));
+    // one bad entry rejects a whole batch, so fall back to arming them one at a time
+    try { if (notifications.length) await LocalNotifications.schedule({ notifications }); out.armed = notifications.length; }
+    catch {
+      for (const n of notifications) { try { await LocalNotifications.schedule({ notifications: [n] }); out.armed++; } catch { out.failed++; } }
+    }
+    out.ok = out.failed === 0;
+  } catch (e) { out.ok = false; out.error = String((e && e.message) || e); }
+  return out;
+}
+
+/** v94: can reminders actually ring? Notification permission + the exact-alarm switch
+ *  (Android 12+ lets the user turn it off; without it alarms drift by minutes). */
+async function reminderStatus() {
+  const out = { permission: "unknown", exact: "unknown", pending: 0 };
+  try { out.permission = (await LocalNotifications.checkPermissions()).display; } catch {}
+  try { out.exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm; } catch {}
+  try { out.pending = ((await LocalNotifications.getPending()).notifications || []).filter((n) => isReminderId(n.id)).length; } catch {}
+  return out;
+}
+async function fixReminderAccess() {
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== "granted") await LocalNotifications.requestPermissions();
+    const ex = await LocalNotifications.checkExactNotificationSetting().catch(() => null);
+    if (ex && ex.exact_alarm !== "granted") await LocalNotifications.changeExactNotificationSetting();
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+
 async function sweepAlarms() {
   try {
     const p = await LocalNotifications.getPending();
     const all = ((p && p.notifications) || []).map((n) => n.id);
-    const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091);
+    const kills = all.filter((id) => id !== NIGHT_ID && id !== 9091 && !isReminderId(id));
     if (kills.length) await LocalNotifications.cancel({ notifications: kills.map((id) => ({ id })) });
     return { ok: true, cleared: kills.length };
   } catch (e) {
@@ -510,7 +582,7 @@ window.taskshNative = {
   snapshot, readSnapshot, restoreSnapshot,
   scheduleNight, cancelNight, scheduleRoutine,
   pushWidget, takeWidgetActions,
-  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray, sweepAlarms,
+  notifyPermission, scheduleAll, notifyTest, resyncRoutines, clearRoutineAlarms, clearTray, sweepAlarms, scheduleReminders, reminderStatus, fixReminderAccess,
   bundleInfo, bundleDownload, bundleClear,
   blockStatus, blockOpen, blockSave, blockUsage, blockResolve, blockApps,
   onResume, takeSharedText,

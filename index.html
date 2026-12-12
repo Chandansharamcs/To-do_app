@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Content Security Policy (v92). Scripts may only come from this origin (plus the
+       one inline service-worker registration below); nothing can be embedded or posted
+       elsewhere. connect-src allows any https host because the AI keys and the notify
+       worker are user-configured. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>tasks.sh</title>
   <meta name="description" content="Terminal-styled task manager with a routines timeline synced to IST." />

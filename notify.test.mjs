@@ -10,6 +10,7 @@
 // so the "icon" in the status bar was a solid white square. Nothing about the
 // filename, the markup or the manifest looked wrong.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -168,7 +169,7 @@ test("the last routine of the day omits a dangling 'then'", () => {
 // which also takes cloud backup down with it, because the quota is per
 // account and not per route.
 
-const APP = readFileSync(join(here, "app.jsx"), "utf8");
+const APP = readAppSource(here);
 
 function syncModule() {
   const a = APP.indexOf("const STORAGE_KEY_SYNC_SENT");

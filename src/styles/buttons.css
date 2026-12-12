@@ -1,0 +1,48 @@
+/* Button styles (shop). Selected with data-btn on <html>; the shop's preview
+   cards set the same attribute on a wrapper so one rule set serves both. */
+[data-btn="pill"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) {
+  border-radius: 999px; padding-inline: 14px; border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+}
+[data-btn="pill"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+
+[data-btn="outline"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) {
+  background: transparent; border: 1.5px solid var(--accent); color: var(--accent); border-radius: var(--r-btn);
+}
+[data-btn="outline"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):hover:not(:disabled) { background: var(--accent); color: var(--bg); }
+
+[data-btn="bevel"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) {
+  background: var(--panel); border: var(--border-w, 1px) solid var(--accent); color: var(--accent);
+  box-shadow: 0 3px 0 var(--accent); transform: translateY(0);
+  transition: transform 70ms ease, box-shadow 70ms ease;
+}
+[data-btn="bevel"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--accent); }
+
+[data-btn="glow"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) { border-color: var(--accent); color: var(--accent); background: transparent; }
+[data-btn="glow"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):hover:not(:disabled), [data-btn="glow"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):focus-visible {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow);
+}
+
+[data-btn="tab"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) {
+  background: none; border: 0; border-bottom: 2px solid var(--border); border-radius: 0; color: var(--text); padding-inline: 4px;
+}
+[data-btn="tab"] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):hover:not(:disabled) { border-bottom-color: var(--accent); color: var(--accent); }
+
+:is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn):disabled { opacity: 0.45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  [data-btn] :is(.note-btn, .add-btn, .pomo-btn, .today-mark-btn, .today-claim-btn, .preset-btn, .evo-btn, .rngi-btn, .link-add-btn, .clear-btn, .hist-btn, .xp-again-btn, .shop-btn, .rem-btn) { transition: none !important; }
+}
+
+/* Surface finishes that ride along with a theme set (data-deco on <html>). */
+:root[data-deco="scan"] body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9998;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 3px);
+}
+:root[data-deco="grain"] body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9998; opacity: 0.06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+:root[data-deco="pixel"] body {
+  background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 8px 8px;
+}

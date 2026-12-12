@@ -4,6 +4,7 @@
 // browser, because the interesting parts are persistence across a reload and
 // what the timer does about time that passed while it wasn't watching.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -13,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const APP = readFileSync(join(here, "app.jsx"), "utf8");
+const APP = readAppSource(here);
 
 const MIME = {
   ".html": "text/html", ".js": "application/javascript", ".json": "application/json",

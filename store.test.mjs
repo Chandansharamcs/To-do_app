@@ -13,13 +13,14 @@
 //   3. a task that has never been done says so, rather than reading as today
 //   4. the label never says "0d ago" -- today and yesterday have names
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 
 /** Lift one top-level declaration out of app.jsx by name. Same shape as
  *  tags.test.mjs / dailytags.test.mjs: depth-counting, string and comment

@@ -24,6 +24,9 @@ later the *why* is the only part that still matters.
 
 | Ver | Date | Headline |
 |---|---|---|
+| **`v94`** | 2026-12-12 | native reminder alarms, today brief, budgets, focus, goals, share card, import — see CHANGES-v94.md |
+| **`v93`** | 2026-12-11 | one theme engine with contrast checks, theme-derived charts, new bar/trend charts — see CHANGES-v93.md |
+| **`v92`** | 2026-12-11 | shop, reminders, weekly review, split codebase — see CHANGES-v92.md |
 | **`v87`** | 2026-10-20 | notifications that cannot lie: the right icon, the right routine, and a shade that empties |
 | **`v86`** | 2026-10-20 | an update log in settings, because "did that update land" should not be a guess |
 | **`v85`** | 2026-10-20 | a glass dock, a widget that reads the clock, and the bell that rang for a routine he never had |

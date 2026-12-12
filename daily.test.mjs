@@ -7,12 +7,13 @@
 // finished between midnight and 05:30 still belongs to the day they were
 // awake for. Getting that wrong silently wipes a completed board.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 function slice(n){
   const m=SRC.match(new RegExp("^function "+n+"\\(","m"));
   let i=SRC.indexOf("(",m.index),d=0;

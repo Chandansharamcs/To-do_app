@@ -12,13 +12,14 @@
 // Because the counts are ground truth, a wrong rule cannot pass quietly --
 // which is the whole reason the figures are in the file at all.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 
 // The engine is one contiguous region of app.jsx: everything from RNG_MAX up
 // to where the RNGdle Infinite port begins (that half has its own file). Slicing the region rather than

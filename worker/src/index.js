@@ -6,6 +6,7 @@
 //   POST /sync         { deviceId, routines }        -> store this device's routine schedule
 //   POST /backup       { id, blob }                  -> store an encrypted snapshot
 //   POST /timer        { deviceId, at, label }       -> one-shot push at `at` (0 cancels)
+//   POST /reminders    { deviceId, reminders }       -> store the user's reminders (v92)
 //   GET  /backup?id=                                 -> read that snapshot back
 //
 // Cron (runs every minute, see wrangler.toml):
@@ -19,6 +20,8 @@
 //   fired:{deviceId}:{routineId}:{YYYY-MM-DD}  -> "1"  (dedupe marker, auto-expires)
 //   bk:{id}              -> JSON { at, size, blob }  encrypted backup, opaque here
 //   timer:{deviceId}     -> JSON { at, label }        one-shot timer, 25h TTL
+//   reminders:{deviceId} -> JSON [{ id, t, n, time, mode, days, date, dom, s }]  (v92)
+//   rfired:{deviceId}:{id}:{key} -> "1"  reminder dedupe marker, auto-expires
 //   bk:{id}:prev         -> the snapshot it replaced
 
 import webpush from "web-push";
@@ -59,6 +62,7 @@ async function handleUnsubscribe(request, env) {
   if (!deviceId) return json({ error: "missing deviceId" }, 400);
   await env.TASKSH_KV.delete(`sub:${deviceId}`);
   await env.TASKSH_KV.delete(`routines:${deviceId}`);
+  await env.TASKSH_KV.delete(`reminders:${deviceId}`);
   return json({ ok: true });
 }
 
@@ -191,6 +195,76 @@ async function handleBackupGet(request, env) {
   return json({ ok: true, at: rec.at, size: rec.size, blob: rec.blob });
 }
 
+// ---- reminders (v92) ------------------------------------------------------
+// POST /reminders { deviceId, reminders:[{ id, t, n, time:"HH:MM", mode, days, date, dom, s }] }
+//
+// The app keeps the full reminder objects; the worker only needs enough to
+// answer "is something due this minute?" while the app is closed. The rules
+// below are a deliberate copy of src/lib/reminders.mjs (occursOn / dueNow);
+// worker/reminders.test.mjs checks the two agree, because a reminder that
+// fires in the app but not in the push (or the reverse) is a bug nobody can see.
+const REMINDERS_MAX = 200;
+const REMINDERS_MAX_BYTES = 60000;
+
+function istDateParts(ms) {
+  const d = new Date(ms + (5 * 60 + 30) * 60 * 1000);
+  const p2 = (n) => String(n).padStart(2, "0");
+  return {
+    date: `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`,
+    dow: d.getUTCDay(), dom: d.getUTCDate(), y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1,
+    hhmm: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`,
+  };
+}
+
+function reminderOccursNow(r, now) {
+  if (r.mode === "once") return r.date === now.date;
+  if (r.mode === "days") return Array.isArray(r.days) && r.days.includes(now.dow);
+  if (r.mode === "monthly") {
+    const last = new Date(Date.UTC(now.y, now.mo, 0)).getUTCDate();
+    return now.dom === Math.min(Number(r.dom) || 0, last);
+  }
+  return false;
+}
+
+/** Returns [{ id, key, title, body }] for reminders due in the current IST minute.
+ *  `key` is the dedupe suffix, so a cron that runs twice cannot ring twice. */
+function dueReminders(list, nowMs) {
+  const now = istDateParts(nowMs);
+  const out = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || typeof r.time !== "string") continue;
+    if (r.s && r.s <= nowMs && nowMs - r.s < 3 * 60 * 1000) {
+      out.push({ id: r.id, key: `s${r.s}`, title: String(r.t || "reminder"), body: String(r.n || "snoozed reminder") });
+      continue;
+    }
+    if (r.time === now.hhmm && reminderOccursNow(r, now)) {
+      out.push({ id: r.id, key: `${now.date}T${now.hhmm}`, title: String(r.t || "reminder"), body: String(r.n || "reminder") });
+    }
+  }
+  return out;
+}
+
+async function handleReminders(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+  const deviceId = String((body && body.deviceId) || "");
+  if (!deviceId) return json({ error: "missing deviceId" }, 400);
+  const list = body && body.reminders;
+  if (!Array.isArray(list)) return json({ error: "missing reminders" }, 400);
+  if (list.length > REMINDERS_MAX) return json({ error: "too many", max: REMINDERS_MAX }, 413);
+  const clean = list.map((r) => ({
+    id: r && r.id, t: String((r && r.t) || "").slice(0, 80), n: String((r && r.n) || "").slice(0, 120),
+    time: String((r && r.time) || ""), mode: String((r && r.mode) || ""),
+    days: Array.isArray(r && r.days) ? r.days.filter((d) => d >= 0 && d <= 6) : [],
+    date: String((r && r.date) || ""), dom: Number(r && r.dom) || 0, s: Number(r && r.s) || 0,
+  })).filter((r) => /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) && ["once", "days", "monthly"].includes(r.mode));
+  const raw = JSON.stringify(clean);
+  if (raw.length > REMINDERS_MAX_BYTES) return json({ error: "too large" }, 413);
+  if (clean.length === 0) await env.TASKSH_KV.delete(`reminders:${deviceId}`);
+  else await env.TASKSH_KV.put(`reminders:${deviceId}`, raw);
+  return json({ ok: true, stored: clean.length });
+}
+
 async function runCheck(env) {
   webpush.setVapidDetails(
     env.VAPID_CONTACT || "mailto:admin@example.com",
@@ -233,6 +307,26 @@ async function runCheck(env) {
       }
     } catch (err) {
       console.log(`[check] device ${deviceId}: timer check failed - ${err.message || err}`);
+    }
+
+    // Reminders (v92): independent of routines, like timers.
+    try {
+      const remRaw = await env.TASKSH_KV.get(`reminders:${deviceId}`);
+      if (remRaw) {
+        const dueList = dueReminders(JSON.parse(remRaw), Date.now());
+        for (const d of dueList) {
+          const marker = `rfired:${deviceId}:${d.id}:${d.key}`;
+          if (await env.TASKSH_KV.get(marker)) continue;
+          await env.TASKSH_KV.put(marker, "1", { expirationTtl: 172800 });   // mark first: a retry storm is worse than a missed ring
+          await webpush.sendNotification(JSON.parse(subRaw), JSON.stringify({
+            title: d.title, body: d.body, tag: `reminder-${d.id}`, url: "./?tool=reminders", at: Date.now(),
+          }), { urgency: "high", TTL: 600 });
+          console.log(`[check] device ${deviceId}: reminder fired - "${d.title}"`);
+        }
+      }
+    } catch (err) {
+      console.log(`[check] device ${deviceId}: reminder check failed - ${err.message || err}`);
+      if (err.statusCode === 404 || err.statusCode === 410) await env.TASKSH_KV.delete(`sub:${deviceId}`);
     }
 
     if (!routinesRaw) {
@@ -1666,32 +1760,80 @@ async function handleAIModels(request, env) {
   }
 }
 
+// ---- edge hardening (v92) ---------------------------------------------------
+// 1. CORS: set the ALLOWED_ORIGINS var (comma list, e.g. your GitHub Pages
+//    origin plus "https://localhost,capacitor://localhost" for the Android
+//    shell) and only those origins are echoed back. Unset = "*" as before, so
+//    an existing deployment keeps working until you opt in.
+// 2. Body size: everything but /backup is capped; a runaway client cannot
+//    fill KV or burn CPU parsing megabytes.
+// 3. Rate limit: best-effort, per isolate, per IP. It stops a stuck loop or a
+//    casual abuser; it is not a substitute for Cloudflare's own rate-limiting
+//    rules if you ever need a hard guarantee.
+const BODY_CAP = 200 * 1024;
+const BACKUP_CAP = 6 * 1024 * 1024;
+const RATE = new Map();
+const RATE_LIMITS = { "/ai": 20, "/companion": 20, "/ai-verify": 10, default: 120 };
+
+function corsFor(request, env) {
+  const list = String((env && env.ALLOWED_ORIGINS) || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!list.length) return CORS_HEADERS;
+  const origin = request.headers.get("Origin") || "";
+  return { ...CORS_HEADERS, "Access-Control-Allow-Origin": list.includes(origin) ? origin : list[0], "Vary": "Origin" };
+}
+
+function rateLimited(request, pathname, now = Date.now()) {
+  const ip = request.headers.get("CF-Connecting-IP") || "anon";
+  const limit = RATE_LIMITS[pathname] || RATE_LIMITS.default;
+  const key = ip + "|" + (RATE_LIMITS[pathname] ? pathname : "*");
+  const e = RATE.get(key);
+  if (!e || now - e.t > 60000) { RATE.set(key, { t: now, n: 1 }); if (RATE.size > 5000) RATE.clear(); return false; }
+  e.n += 1;
+  return e.n > limit;
+}
+
+async function route(request, env) {
+
+  const url = new URL(request.url);
+  try {
+    if (request.method === "POST" && url.pathname === "/subscribe") return await handleSubscribe(request, env);
+    if (request.method === "POST" && url.pathname === "/unsubscribe") return await handleUnsubscribe(request, env);
+    if (request.method === "POST" && url.pathname === "/sync") return await handleSync(request, env);
+    if (request.method === "POST" && url.pathname === "/ai") return await handleAI(request, env);
+    if (request.method === "POST" && url.pathname === "/pet") return await handlePet(request, env);
+    if (request.method === "POST" && url.pathname === "/companion") return await handleCompanion(request, env);
+    if (request.method === "POST" && url.pathname === "/ai-verify") return await handleAIVerify(request, env);
+    if (request.method === "GET" && url.pathname === "/ai-models") return await handleAIModels(request, env);
+    if (request.method === "POST" && url.pathname === "/timer") return await handleTimer(request, env);
+    if (request.method === "POST" && url.pathname === "/reminders") return await handleReminders(request, env);
+    if (request.method === "POST" && url.pathname === "/backup") return await handleBackupPut(request, env);
+    if (request.method === "GET" && url.pathname === "/backup") return await handleBackupGet(request, env);
+    // manual trigger for testing: GET /run-check-now
+    if (request.method === "GET" && url.pathname === "/run-check-now") {
+      await runCheck(env);
+      return json({ ok: true, ran: true });
+    }
+    return json({ error: "not found" }, 404);
+  } catch (err) {
+    return json({ error: err.message || "internal error" }, 500);
+  }
+
+
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
-
+    const cors = corsFor(request, env);
     const url = new URL(request.url);
-    try {
-      if (request.method === "POST" && url.pathname === "/subscribe") return await handleSubscribe(request, env);
-      if (request.method === "POST" && url.pathname === "/unsubscribe") return await handleUnsubscribe(request, env);
-      if (request.method === "POST" && url.pathname === "/sync") return await handleSync(request, env);
-      if (request.method === "POST" && url.pathname === "/ai") return await handleAI(request, env);
-      if (request.method === "POST" && url.pathname === "/pet") return await handlePet(request, env);
-      if (request.method === "POST" && url.pathname === "/companion") return await handleCompanion(request, env);
-      if (request.method === "POST" && url.pathname === "/ai-verify") return await handleAIVerify(request, env);
-      if (request.method === "GET" && url.pathname === "/ai-models") return await handleAIModels(request, env);
-      if (request.method === "POST" && url.pathname === "/timer") return await handleTimer(request, env);
-      if (request.method === "POST" && url.pathname === "/backup") return await handleBackupPut(request, env);
-      if (request.method === "GET" && url.pathname === "/backup") return await handleBackupGet(request, env);
-      // manual trigger for testing: GET /run-check-now
-      if (request.method === "GET" && url.pathname === "/run-check-now") {
-        await runCheck(env);
-        return json({ ok: true, ran: true });
-      }
-      return json({ error: "not found" }, 404);
-    } catch (err) {
-      return json({ error: err.message || "internal error" }, 500);
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    const deny = (status, error) => new Response(JSON.stringify({ error }), { status, headers: { "Content-Type": "application/json", ...cors } });
+    if (request.method === "POST") {
+      const len = parseInt(request.headers.get("Content-Length") || "0", 10);
+      if (len > (url.pathname === "/backup" ? BACKUP_CAP : BODY_CAP)) return deny(413, "payload too large");
     }
+    if (url.pathname !== "/run-check-now" && rateLimited(request, url.pathname)) return deny(429, "slow down");
+    const res = await route(request, env);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+    return out;
   },
 
   async scheduled(event, env, ctx) {

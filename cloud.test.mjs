@@ -7,13 +7,14 @@
 // return plausible rubbish, and the snapshot must not contain the code that
 // decrypts it. Those are the ones asserted hardest.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 
 // Brace-matched slice out of the JSX source. Parens are not counted because
 // a function would then end at its own signature; scalar consts have no
@@ -257,9 +258,14 @@ T("a full export carries the keys", () => {
 
 T("the cloud snapshot never contains its own decryption key", () => {
   globalThis.localStorage = fakeLS(SAMPLE);
-  const snap = JSON.parse(M.buildCloudSnapshot());
+  // v92: keys are OFF unless the user opted in
+  let snap = JSON.parse(M.buildCloudSnapshot());
+  assert.equal(snap.containsKeys, false);
+  assert.ok(!("tasksh.aikey.v1" in snap.store));
+  globalThis.localStorage = fakeLS({ ...SAMPLE, "tasksh.cloud.v1": "{\"id\":\"abcdefgh23\",\"secret\":\"2345678923456789\",\"withKeys\":true}" });
+  snap = JSON.parse(M.buildCloudSnapshot());
   assert.equal(snap.containsKeys, true);
-  assert.equal(snap.store["tasksh.aikey.v1"], "AQ.secret");   // keys ride along
+  assert.equal(snap.store["tasksh.aikey.v1"], "AQ.secret");   // keys ride along when opted in
   assert.ok(!("tasksh.cloud.v1" in snap.store));              // the code does not
   assert.ok(!("tasksh.deviceid.v1" in snap.store));
 });

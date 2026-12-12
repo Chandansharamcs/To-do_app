@@ -9,12 +9,13 @@
 // Pure functions sliced out of app.jsx and run in a bare Function scope --
 // no browser, no clock, no React.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 
 let pass = 0;
 const t = (n, f) => { try { f(); pass++; console.log("  ✓", n); } catch (e) { console.log("  ✗", n, "\n     ", e.message); process.exitCode = 1; } };

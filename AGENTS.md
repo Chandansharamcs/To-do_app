@@ -56,6 +56,14 @@ weeks rather than hours. **Import surgically** — `ALL_FORMATS` and
   you change a badge rule and the fingerprint moves, you changed behaviour —
   decide whether you meant to before pinning the new number.
 
+## Build condition (v92): mediabunny stub
+
+The shipped `bundle.js` was built **without** the `mediabunny` package (it was not installed and there was no network), so `scripts/build.mjs` aliased it to `scripts/mediabunny-stub.mjs` and captions video export throws "video export unavailable". Before deploying: `npm install && npm run build` (the build only warns when the stub is used). `native.test.mjs` needs `@capacitor/core`; skip with `SKIP_TESTS=native.test.mjs`. Worker option: set `ALLOWED_ORIGINS` (comma list) to restrict CORS.
+
+## Layout (v92)
+
+`app.jsx` = entry only. `src/*.jsx` = modules (eval order pinned by the bare imports in app.jsx; do not reorder). `src/lib/*.mjs` = pure logic with node tests (reminders, shop, streak, schema, nlparse, review). `src/styles/*.css` = styles. Theme decisions: only through `src/lib/themeEngine.mjs` (add a theme -> `themeengine.test.mjs` checks contrast). New pure logic (v94): `reminderJobs` (Android alarm jobs), `brief`, `budget`, `focus`, `goals`, `coinlog`, `importers`, `shareCard` — all in `src/lib/` with node tests. Chart colours come from `--chart-*`/`--heat-*`, never hard-coded; chart maths in `src/lib/chartmath.mjs`. Tests that slice source use `scripts/read-source.mjs`.
+
 ## 0 · Sixty-second orientation
 
 ```

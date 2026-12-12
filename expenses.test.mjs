@@ -12,13 +12,14 @@
 //     Dividing October's spending by 31 on the 3rd is wrong by a factor of
 //     ten, and it is wrong in the flattering direction, which is worse.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(here, "app.jsx"), "utf8");
+const SRC = readAppSource(here);
 
 function region(from, to) {
   const a = SRC.indexOf(from), b = SRC.indexOf(to);

@@ -11,13 +11,14 @@
 // tables are maintained separately, and if they disagree the app either offers
 // a provider the worker cannot route, or rejects a key the worker would accept.
 
+import { readAppSource } from "./scripts/read-source.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const APP = readFileSync(join(here, "app.jsx"), "utf8");
+const APP = readAppSource(here);
 const WORKER = readFileSync(join(here, "worker", "src", "index.js"), "utf8");
 
 function sliceFrom(SRC, name) {
@@ -231,7 +232,7 @@ test("deviceId is never exported or restored", () => {
   assert.ok(/collectStore\(full, \[STORAGE_KEY_DEVICE_ID\]\)/.test(exp), "export copies the device id");
   assert.ok(/if \(skip\.indexOf\(k\) !== -1\) continue;/.test(APP), "the sweep ignores its skip list");
   // the cloud snapshot is a second export path and has the same duty
-  assert.ok(/collectStore\(true, \[STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD\]\)/.test(APP),
+  assert.ok(/collectStore\((?:true|withKeys), \[STORAGE_KEY_DEVICE_ID, STORAGE_KEY_CLOUD\]\)/.test(APP),
     "the cloud snapshot copies the device id or its own recovery code");
   const imp = APP.slice(APP.indexOf("const handleImportFile"), APP.indexOf("const handleImportFile") + 3000);
   assert.ok(/STORAGE_KEY_DEVICE_ID\) continue/.test(imp), "import overwrites the device id");
@@ -293,7 +294,8 @@ test("unlocks land on a regular ladder", () => {
   // v41: nine themes, one every five levels. Milestones and pet forms stay
   // on tens -- what changed is that a theme now lands between them, so the
   // gap between rewards is five levels instead of ten.
-  const themes = [...APP.matchAll(/unlockLevel: (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+  const themeBlock = APP.slice(APP.indexOf("const THEMES = ["), APP.indexOf("THEMES.sort"));
+  const themes = [...themeBlock.matchAll(/unlockLevel: (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
   assert.equal(themes.length, 9, `expected nine themes, found ${themes.length}`);
   assert.deepEqual(themes, [1, 5, 10, 15, 20, 25, 30, 35, 40], `theme unlocks are ${themes}`);
   const pets = [...APP.matchAll(/minLevel: (\d+)/g)].map((m) => Number(m[1]));
