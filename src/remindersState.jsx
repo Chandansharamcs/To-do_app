@@ -8,6 +8,7 @@
 // background channels.
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { sound } from "./sound.jsx";
+import { fireAlarm, loadAlarmCfg } from "./alarm.jsx";
 import { NOTIFY_WORKER_URL, getDeviceId } from "./overlays.jsx";
 import { readJSON, writeJSON } from "./lib/store.mjs";
 import { makeId } from "./core.jsx";
@@ -92,9 +93,14 @@ function useReminderEngine() {
       for (const r of listRef.current) { const d = dueNow(r, now); if (d) due.push([r, d]); }
       if (!due.length) return;
       update((cur) => cur.map((x) => { const hit = due.find(([r]) => r.id === x.id); return hit ? markFired(x, hit[1].key) : x; }));
-      setAlerts((a) => [...a, ...due.map(([r, d]) => ({ id: r.id, key: d.key, title: r.title, note: r.note, snoozed: d.snoozed }))]);
-      try { sound.achievement(); } catch {}
-      try { if (navigator.vibrate) navigator.vibrate([200, 80, 200]); } catch {}
+      if (loadAlarmCfg().takeover) {
+        // v95.1: the whole screen rings until answered
+        for (const [r, d] of due) fireAlarm({ kind: "reminder", key: r.id + ":" + d.key, title: r.title + (d.snoozed ? " (snoozed)" : ""), note: r.note, snooze: (min) => update((cur) => cur.map((x) => (x.id === r.id ? snoozeRem(x, Date.now(), min) : x))) });
+      } else {
+        setAlerts((a) => [...a, ...due.map(([r, d]) => ({ id: r.id, key: d.key, title: r.title, note: r.note, snoozed: d.snoozed }))]);
+        try { sound.achievement(); } catch {}
+        try { if (navigator.vibrate) navigator.vibrate([200, 80, 200]); } catch {}
+      }
       // tab hidden: a real notification, same tag the push uses so it replaces rather than doubles
       if (typeof document !== "undefined" && document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
         navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((reg) => {

@@ -27,6 +27,17 @@ import { nativeShell } from "./quest.jsx";
 
 const UPDATE_LOG = [
   {
+    version: "5.42.0",
+    date: "2026-12-17",
+    title: "alarms that take over",
+    items: [
+      "reminders, routines that start, and messages now cover the whole screen with a moving gradient",
+      "the ring is constant until you answer it: done, snooze 5m/10m/1h, or silence",
+      "tune it in reminders: volume, vibrate, auto-stop, or switch back to the small card",
+      "home-screen widget redesigned: dark gradient, date header, colour by state, and a quest row with its own tick",
+    ],
+  },
+  {
     version: "5.41.0",
     date: "2026-12-12",
     title: "a fresh, cosy look",

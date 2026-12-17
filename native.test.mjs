@@ -191,16 +191,16 @@ t("the widget shows four things and nothing else", () => {
   assert.ok(!/widget_sub/.test(j), "the old sub line is back");
 });
 
-t("the widget is white and see-through, not blue", () => {
-  const bg = read("android/app/src/main/res/drawable/widget_bg.xml");
-  // v88: #8C..#66 pure white, one 1dp white rim, no blue tint and no layers
-  assert.match(bg, /#8CFFFFFF/);
-  assert.match(bg, /#66FFFFFF/);
-  assert.ok(!/#B8F2F5F7|#E61B3A5C|#5EEAD4|#BFE4FF/.test(bg), "a blue or frosted-blue layer is back");
-  assert.ok(!/gradient[\s\S]{0,200}radial/.test(bg), "the layered sheen is back");
-  // and the text on it is dark, so it stays readable over any wallpaper
-  const l = read("android/app/src/main/res/layout/widget_routine.xml");
-  assert.match(l, /android:textColor="#FF121A21"/);
+t("the widget is a dark gradient with light text, in three state colours", () => {
+  const R = "android/app/src/main/res/";
+  for (const n of ["widget_bg", "widget_bg_done", "widget_bg_idle"]) {
+    const bg = read(`${R}drawable/${n}.xml`);
+    assert.match(bg, /android:centerColor/, n);
+    assert.match(bg, /<stroke/, n);
+  }
+  const l = read(R + "layout/widget_routine.xml");
+  assert.match(l, /android:id="@\+id\/widget_label"[\s\S]*?android:textColor="#FFFFFFFF"/);
+  assert.match(l, /widget_quest_row/);
 });
 
 t("the next routine is decided in the model, not guessed on the phone", () => {

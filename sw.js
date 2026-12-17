@@ -1,4 +1,4 @@
-const CACHE = "tasksh-v95";
+const CACHE = "tasksh-v96";
 const ASSETS = [
   "./",
   "./index.html",
@@ -82,7 +82,11 @@ self.addEventListener("push", (event) => {
     data: { url: data.url || "./" },
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  // v95.1: an open window also gets the message, so the app can take over the screen
+  const tell = self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    for (const c of cs) if (c.visibilityState === "visible") c.postMessage({ type: "tasksh-alarm", title, body: data.body || "", tag: options.tag });
+  }).catch(() => {});
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options), tell]));
 });
 
 // Focus an already-open tab if there is one, otherwise open a new one.

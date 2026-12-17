@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { sound } from "./sound.jsx";
+import { useAlarmCfg, fireAlarm } from "./alarm.jsx";
+import { MAX_MINUTES } from "./lib/alarm.mjs";
 import { useReminders } from "./remindersState.jsx";
 import { makeId } from "./core.jsx";
 import { validate, makeReminder, describe, nextOccurrence, upcoming, SNOOZE_CHOICES, MAX_REMINDERS } from "./lib/reminders.mjs";
@@ -105,6 +107,26 @@ function NativeStatus({ count }) {
   );
 }
 
+function AlarmSettings() {
+  const [cfg, set] = useAlarmCfg();
+  const sw = (k, label) => (
+    <label key={k}><span>{label}</span><button type="button" role="switch" aria-checked={cfg[k]} aria-label={label} className="rem-toggle" onClick={() => set({ [k]: !cfg[k] })} /></label>
+  );
+  return (
+    <div className="rem-alarmcfg" role="group" aria-label="alarm screen">
+      {sw("takeover", "full-screen gradient alarm")}
+      {sw("loop", "constant sound until you answer")}
+      {sw("routines", "also ring when a routine starts")}
+      {sw("vibrate", "vibrate while ringing")}
+      <label><span>volume {cfg.level}%</span><input type="range" min="10" max="100" step="5" value={cfg.level} aria-label="alarm volume" onChange={(e) => set({ level: +e.target.value })} /></label>
+      <label><span>stop on its own after</span>
+        <select className="rem-input" value={cfg.maxMinutes} aria-label="stop ringing after" onChange={(e) => set({ maxMinutes: +e.target.value })}>{MAX_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}</select>
+      </label>
+      <button type="button" className="rem-btn ghost" onClick={() => fireAlarm({ kind: "reminder", key: "test" + Date.now(), title: "test alarm", note: "this is how it looks and sounds" })}>test it</button>
+    </div>
+  );
+}
+
 function ReminderTool() {
   const [list, update] = useReminders();
   const [editing, setEditing] = useState(null);   // null | "new" | id
@@ -154,6 +176,7 @@ function ReminderTool() {
   return (
     <div className="rem-wrap" role="region" aria-label="reminders">
       <NativeStatus count={list.length} />
+      <AlarmSettings />
       <div className="shop-hint">
         {next ? `next: “${next.r.title}” · ${fmtWhen(next.ms, now)}` : "nothing scheduled yet"}
         {" · "}rings in the app, by push when it is closed, and as an Android alarm.

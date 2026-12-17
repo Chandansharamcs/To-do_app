@@ -162,6 +162,9 @@ public class WidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.widget_count, "");
             v.setProgressBar(R.id.widget_progress, 100, 0, false);
             v.setViewVisibility(R.id.widget_tick, View.GONE);
+            v.setViewVisibility(R.id.widget_quest_row, View.GONE);
+            v.setTextViewText(R.id.widget_date, "");
+            v.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_idle);
             return v;
         }
 
@@ -248,7 +251,53 @@ public class WidgetProvider extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.widget_tick, PendingIntent.getBroadcast(
                     context, next.optString("id", "w").hashCode(), ci, flags));
         }
+
+        // ---- v95.1: header date, state colour, quest row -----------------
+        v.setTextViewText(R.id.widget_date, headerDate(now));
+        int bg = R.drawable.widget_bg;
+        if ("empty".equals(state) || total == 0) bg = R.drawable.widget_bg_idle;
+        else if (next == null) bg = R.drawable.widget_bg_done;
+        v.setInt(R.id.widget_root, "setBackgroundResource", bg);
+
+        JSONArray quests = m.optJSONArray("quests");
+        int qTotal = quests == null ? 0 : quests.length();
+        int qDone = 0;
+        JSONObject nextQuest = null;
+        for (int i = 0; i < qTotal; i++) {
+            JSONObject q = quests.optJSONObject(i);
+            if (q == null) continue;
+            if (q.optBoolean("done", false)) qDone++;
+            else if (nextQuest == null) nextQuest = q;
+        }
+        if (qTotal == 0) {
+            v.setViewVisibility(R.id.widget_quest_row, View.GONE);
+        } else {
+            v.setViewVisibility(R.id.widget_quest_row, View.VISIBLE);
+            if (nextQuest == null) {
+                v.setTextViewText(R.id.widget_quest, "quests  " + qDone + "/" + qTotal + "  \u00b7  all done");
+                v.setViewVisibility(R.id.widget_quest_tick, View.GONE);
+            } else {
+                v.setTextViewText(R.id.widget_quest, qDone + "/" + qTotal + "  \u00b7  " + nextQuest.optString("label", "quest"));
+                v.setViewVisibility(R.id.widget_quest_tick, View.VISIBLE);
+                Intent qi = new Intent(context, CompleteReceiver.class);
+                qi.setAction(CompleteReceiver.ACTION_COMPLETE);
+                qi.putExtra("kind", "quest");
+                qi.putExtra(EXTRA_QUEST_ID, nextQuest.optString("id", ""));
+                qi.putExtra(EXTRA_QUEST_NAME, nextQuest.optString("label", ""));
+                qi.putExtra("day", m.optString("day", ""));
+                int qflags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+                v.setOnClickPendingIntent(R.id.widget_quest_tick, PendingIntent.getBroadcast(
+                        context, ("q" + nextQuest.optString("id", "q")).hashCode(), qi, qflags));
+            }
+        }
         return v;
+    }
+
+    /** "WED 17 DEC" in IST. */
+    static String headerDate(long nowMs) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kolkata"));
+        return f.format(new java.util.Date(nowMs)).toUpperCase(java.util.Locale.US);
     }
 
     /** "1h 20m", "45m" -- never a raw millisecond count. */

@@ -2,9 +2,6 @@
 .shop-wallet { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: var(--border-w,1px) solid var(--border); border-radius: var(--r-card); background: var(--panel); margin-bottom: 12px; }
 .shop-coins { font-family: var(--font-mono); font-size: 20px; color: var(--accent2); }
 .shop-hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
-/* v95 added two tabs (cosy sets, look), and six buttons no longer fit one row
-   on a 320dp screen: the strip grew wider than the panel and pushed the page
-   sideways. It wraps now, and the buttons may shrink. */
 .shop-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; max-width: 100%; }
 .shop-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; padding: 8px 6px; background: transparent; color: var(--muted); border: var(--border-w,1px) solid var(--border); border-radius: var(--r-btn); cursor: pointer; }
 .shop-tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
@@ -124,3 +121,29 @@
 
 .imp-text { width: 100%; box-sizing: border-box; background: var(--track); border: var(--border-w,1px) solid var(--border); color: var(--text); padding: 8px; border-radius: var(--r-card); font: 12px var(--font-mono); resize: vertical; }
 .today-view .brief { margin: 0 16px; }
+
+/* v95.1: full-screen alarm */
+.alarm-screen { position: fixed; inset: 0; z-index: 20000; display: flex; flex-direction: column; justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom)); color: #fff; overflow: hidden;
+  background: linear-gradient(135deg, #ff3d9a, #7a2cff, #1f6bff, #00d4ff, #ff3d9a); background-size: 400% 400%; animation: alarm-shift 6s ease-in-out infinite; font-family: inherit; }
+.alarm-screen.kind-routine { background-image: linear-gradient(135deg, #00e0b8, #1f6bff, #7a2cff, #00c2ff, #00e0b8); }
+.alarm-screen.kind-message { background-image: linear-gradient(135deg, #ff9a3d, #ff3d6e, #a02cff, #ff6a3d, #ff9a3d); }
+@keyframes alarm-shift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.alarm-orb { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .45; background: #fff; pointer-events: none; animation: alarm-pulse 1.2s ease-in-out infinite; }
+.alarm-orb.o1 { width: 60vmin; height: 60vmin; left: -15vmin; top: 18%; }
+.alarm-orb.o2 { width: 45vmin; height: 45vmin; right: -10vmin; bottom: 12%; animation-delay: .6s; }
+@keyframes alarm-pulse { 0%,100% { transform: scale(.85); opacity: .25; } 50% { transform: scale(1.15); opacity: .55; } }
+.alarm-top { position: relative; display: flex; justify-content: space-between; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .92; }
+.alarm-mid { position: relative; text-align: center; }
+.alarm-clock { font-size: 22px; opacity: .85; letter-spacing: .2em; }
+.alarm-title { margin-top: 14px; font-size: clamp(28px, 9vw, 46px); line-height: 1.15; font-weight: 700; text-shadow: 0 2px 18px rgba(0,0,0,.35); word-break: break-word; animation: alarm-bob 1.2s ease-in-out infinite; }
+.alarm-note { margin-top: 10px; font-size: 16px; opacity: .9; }
+@keyframes alarm-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.alarm-actions { position: relative; display: grid; gap: 10px; }
+.alarm-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.alarm-btn { font: inherit; font-size: 15px; padding: 13px 8px; border-radius: 16px; border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.18); color: #fff; backdrop-filter: blur(8px); cursor: pointer; }
+.alarm-btn.main { font-size: 22px; padding: 20px; background: #fff; color: #2a0f5c; font-weight: 700; border-color: #fff; }
+.alarm-btn.ghost { background: transparent; }
+.alarm-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .alarm-screen, .alarm-orb, .alarm-title { animation: none; } }
+.rem-alarmcfg { display: grid; gap: 6px; margin: 10px 0; padding: 10px; border: var(--border-w,1px) solid var(--border,var(--accent)); border-radius: var(--r-card); }
+.rem-alarmcfg label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text); }

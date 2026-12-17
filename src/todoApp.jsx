@@ -7,6 +7,7 @@ import SKINS_CSS from "./styles/skins.css";
 import { BootSplash, SceneLayer, useSkinApply } from "./skins.jsx";
 import { useShopEngine } from "./shopState.jsx";
 import { useReminderEngine, ReminderAlerts } from "./remindersState.jsx";
+import { AlarmTakeover, useAlarmSources } from "./alarm.jsx";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { PRIORITIES, ensureIdSeedAbove, getISTDateString, getISTParts, makeId } from "./core.jsx";
 import { computeStreak, linkBridge, linkUIBridge, propagateCompletion, refOf } from "./links.jsx";
@@ -532,6 +533,7 @@ function TodoApp() {
   const [backupAsk, setBackupAsk] = useState(false);
   const [showThemes, setShowThemes] = useState(false);
   const remEngine = useReminderEngine();
+  useAlarmSources(routines);
   useShopEngine();
   const skins = useSkinApply();
 
@@ -992,6 +994,7 @@ function TodoApp() {
       <style>{APP_CSS}{BUTTONS_CSS}{SHOP_CSS}{CHARTS_CSS}{SKINS_CSS}</style>
         <SceneLayer scene={skins.scene} />
         <BootSplash boot={skins.boot} />
+      <AlarmTakeover open={() => window.dispatchEvent(new CustomEvent("tasksh-open-tool", { detail: "reminders" }))} />
       <ReminderAlerts alerts={remEngine.alerts} dismiss={remEngine.dismiss} snooze={remEngine.snooze} open={() => window.dispatchEvent(new CustomEvent("tasksh-open-tool", { detail: "reminders" }))} />
 
       <div className="panel">

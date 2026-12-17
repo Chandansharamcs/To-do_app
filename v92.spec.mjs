@@ -119,7 +119,7 @@ await test("a due reminder rings in the app and can be snoozed", async () => {
   const time = `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
   const date = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
   const rem = [{ id: 7, title: "take vitamins", note: "with water", time, mode: "once", days: [], date, dom: 0, enabled: true, lastFired: "", snoozeUntil: 0, createdAt: 1 }];
-  const { ctx, page, errors } = await phone({ "tasksh.reminders.v1": JSON.stringify(rem) });
+  const { ctx, page, errors } = await phone({ "tasksh.reminders.v1": JSON.stringify(rem), "tasksh.alarm.v1": JSON.stringify({ takeover: false }) });   // v96: the small card is the fallback when the full-screen alarm is off
   await page.goto(BASE); await page.waitForTimeout(1500);
   assert.match(await page.locator(".rem-alert-title").innerText(), /take vitamins/);
   await page.getByRole("button", { name: "snooze 10m" }).click();

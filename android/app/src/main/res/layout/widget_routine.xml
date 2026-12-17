@@ -5,26 +5,26 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_bg"
-    android:paddingStart="18dp"
-    android:paddingEnd="18dp"
-    android:paddingTop="14dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="12dp"
     android:paddingBottom="12dp">
 
+    <!-- v95.1: header = date on the left, routines done on the right -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:baselineAligned="true">
+        android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_state"
+            android:id="@+id/widget_date"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="#CC1B2A35"
+            android:letterSpacing="0.08"
+            android:textColor="#B3FFFFFF"
             android:text="" />
 
         <TextView
@@ -33,19 +33,30 @@
             android:layout_height="wrap_content"
             android:textSize="11sp"
             android:maxLines="1"
-            android:textColor="#991B2A35"
+            android:textColor="#FFFFFFFF"
             android:text="" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_state"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="6dp"
+        android:textSize="12sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#FF9FF3FF"
+        android:text="" />
 
     <TextView
         android:id="@+id/widget_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="23sp"
+        android:textSize="22sp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:paddingTop="8dp"
-        android:textColor="#FF121A21"
+        android:paddingTop="2dp"
+        android:textColor="#FFFFFFFF"
         android:text="" />
 
     <TextView
@@ -55,16 +66,16 @@
         android:textSize="12sp"
         android:maxLines="1"
         android:ellipsize="end"
-        android:paddingTop="3dp"
-        android:textColor="#B3121A21"
+        android:paddingTop="2dp"
+        android:textColor="#CCFFFFFF"
         android:text="" />
 
     <ProgressBar
         android:id="@+id/widget_progress"
         style="@android:style/Widget.Material.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/widget_bar" />
@@ -74,7 +85,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginTop="8dp">
+        android:layout_marginTop="6dp">
 
         <TextView
             android:id="@+id/widget_after"
@@ -84,7 +95,7 @@
             android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="#991B2A35"
+            android:textColor="#B3FFFFFF"
             android:text="" />
 
         <ImageView
@@ -94,6 +105,41 @@
             android:padding="8dp"
             android:background="@drawable/widget_tick_bg"
             android:contentDescription="mark this routine done"
+            android:src="@drawable/widget_check" />
+    </LinearLayout>
+
+    <!-- v95.1: today's next quest, with its own tick -->
+    <LinearLayout
+        android:id="@+id/widget_quest_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:background="@drawable/widget_row_bg">
+
+        <TextView
+            android:id="@+id/widget_quest"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="#FFFFFFFF"
+            android:text="" />
+
+        <ImageView
+            android:id="@+id/widget_quest_tick"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:padding="7dp"
+            android:background="@drawable/widget_tick_bg"
+            android:contentDescription="mark this quest done"
             android:src="@drawable/widget_check" />
     </LinearLayout>
 </LinearLayout>

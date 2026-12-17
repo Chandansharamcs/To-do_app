@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { ringCycle, RING_CYCLE_S } from "./lib/alarm.mjs";
 
 
 // ============================================================
@@ -864,4 +865,34 @@ function useAmbient() {
   return [cfg, setCfg];
 }
 
-export { AMBIENT_SCENES, audioStatus, loadSoundCfg, playTestChime, ringAlarm, sound, stopAlarm, useAmbient, useSoundToggle };
+
+// ---- v95.1: the constant ring --------------------------------------------
+// Loops until stopRing() (or maxMs). Plays regardless of the UI-sound toggle: it is an alarm.
+let __ring = null;
+function startRing({ level = 70, vibrate = true, maxMs = 600000 } = {}) {
+  stopRing();
+  let round = 0;
+  const play = () => { try { withAudio(() => playToneNow(ringCycle(round++, level), "alarm")); } catch {} };
+  const buzz = () => { try { if (vibrate && navigator.vibrate) navigator.vibrate([400, 250, 400]); } catch {} };
+  play(); buzz();
+  const t = setInterval(play, RING_CYCLE_S * 1000);
+  const v = vibrate ? setInterval(buzz, 2400) : null;
+  const cap = setTimeout(() => stopRing(), maxMs);
+  __ring = () => {
+    clearInterval(t); if (v) clearInterval(v); clearTimeout(cap);
+    try { navigator.vibrate && navigator.vibrate(0); } catch {}
+    const b = __buses;
+    if (b) {
+      const now = b.ctx.currentTime;
+      b.alarm.gain.cancelScheduledValues(now);
+      b.alarm.gain.setTargetAtTime(0, now, 0.02);
+      setTimeout(() => { try { b.alarm.gain.setValueAtTime(1, b.ctx.currentTime); } catch {} }, 250);
+    }
+    __ring = null;
+  };
+  return __ring;
+}
+function stopRing() { if (__ring) __ring(); }
+function isRinging() { return !!__ring; }
+
+export { startRing, stopRing, isRinging, AMBIENT_SCENES, audioStatus, loadSoundCfg, playTestChime, ringAlarm, sound, stopAlarm, useAmbient, useSoundToggle };
