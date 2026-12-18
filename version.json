@@ -6,8 +6,8 @@
   "apkSha256": "8fa90eae92c968aba55c921bb2a0d8bc4685149bb478398a76b8ebdbb35c307d",
   "bundleUrl": "https://chandansharamcs.github.io/To-do_app/bundle.js",
   "bundleVersion": "5.42.0",
-  "bundleBytes": 1277424,
-  "bundleSha256": "a42780946212005400bc7fae6f57bc2d3f0be813a27373d99fa2df198ffc2963",
+  "bundleBytes": 1281692,
+  "bundleSha256": "2ed67b8d6b2adf936bb5b76cc4ba113d486f423bcd8a03d3dad4dd0e46aba6a3",
   "releases": "https://github.com/Chandansharamcs/To-do_app/releases/latest",
   "builtAt": "2026-12-17"
 }

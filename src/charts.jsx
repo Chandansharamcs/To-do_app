@@ -100,7 +100,8 @@ function RadarChart({ axes, size = 220, maxValue, onPick, picked }) {
   // Side labels are anchored outward, so they extend past the nominal
   // square. Widen the viewBox horizontally rather than shrinking the chart,
   // so the polygon keeps its size and nothing gets clipped.
-  const padX = n > 6 ? 46 : 22;
+  const padX = Math.max(n > 6 ? 46 : 22, ...axes.map((a) => String(a.label || "").length * 6.5));
+  const padY = 14;
 
   const rings = [0.25, 0.5, 0.75, 1];
   const dataPoints = axes.map((ax, i) => pointFor(i, mounted ? fracFor(ax.value) : 0.02));
@@ -108,7 +109,7 @@ function RadarChart({ axes, size = 220, maxValue, onPick, picked }) {
 
   return (
     <svg
-      viewBox={`${-padX} 0 ${size + padX * 2} ${size}`}
+      viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
       width="100%"
       height={size}
       className="radar-chart"

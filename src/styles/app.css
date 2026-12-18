@@ -6342,3 +6342,19 @@
           word-break: break-word;
         }
 
+
+/* Tag levels: CSS cells, so the meter doesn't depend on block glyph widths. */
+.radar-mode button { border-radius: 3px; padding: 5px 7px; letter-spacing: 0; }
+.tag-level-list { display: grid; gap: 5px; min-width: 0; font: 11px var(--font-mono); }
+.tag-level-row { min-width: 0; border: 1px solid var(--border); background: var(--bg, var(--panel)); }
+.tag-level-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px 8px; align-items: center; width: 100%; min-width: 0; padding: 8px; text-align: left; font: inherit; color: var(--text); background: transparent; border: 0; cursor: pointer; }
+.tag-level-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tag-level-name { color: var(--tag-color); overflow-wrap: anywhere; text-shadow: 0 0 8px color-mix(in srgb, var(--tag-color) 30%, transparent); }
+.tag-level-number, .tag-level-pct, .tag-level-week { white-space: nowrap; color: var(--muted); }
+.tag-level-track { grid-column: 1 / 2; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; height: 10px; }
+.tag-level-cell { overflow: hidden; background: var(--track); border: 1px solid var(--border); }
+.tag-level-cell > span { display: block; width: var(--fill); height: 100%; background: var(--tag-color); box-shadow: 0 0 6px var(--tag-color); transform-origin: left; animation: tag-cell-fill 350ms ease both; animation-delay: var(--delay); }
+.tag-level-pct { text-align: right; }
+.tag-level-detail { padding: 0 8px 8px; color: var(--muted); overflow-wrap: anywhere; }
+@keyframes tag-cell-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .tag-level-cell > span { animation: none; } }

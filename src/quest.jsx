@@ -1438,6 +1438,45 @@ function AxisDetail({ axis, habits, onClose }) {
   );
 }
 
+// Tag levels are derived, not saved. Unlike an explicitly allocated radar
+// share, a multi-tag item earns its full value on each tag in this view.
+function tagLevelRows(tags, habits, inventory, ledger, today, weekStart) {
+  return tags.map((tag) => {
+    const quests = (habits || []).filter((h) => habitTags(h, tags).includes(tag.key));
+    const tasks = (inventory || []).filter((t) => dailyTags(t, tags).includes(tag.key));
+    const xp = Math.max(0, quests.reduce((n, h) => n + habitNet(h), 0)
+      + tasks.reduce((n, t) => n + dailyItemXP(t), 0) + tagPenaltyTotal(tag.key, ledger));
+    const { level, into, span } = levelFromXP(xp);
+    const validDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const available = quests.length + tasks.length > 0 &&
+      quests.every((h) => Array.isArray(h.history) && h.history.every((e) => validDate(typeof e === "string" ? e : e && e.d))) &&
+      tasks.every((t) => Array.isArray(t.history) && t.history.every(validDate));
+    const recent = (d) => d >= weekStart && d <= today;
+    const week = available ? quests.reduce((n, h) => n + normaliseHistory(h.history)
+      .filter((e) => e.t === "done" && recent(e.d)).length * habitXP(h), 0)
+      + tasks.reduce((n, t) => n + t.history.filter(recent).length * dailyValue(t), 0) : null;
+    return { ...tag, xp, level, into, span, pct: into / span * 100, week };
+  }).sort((a, b) => a.pct - b.pct || a.label.localeCompare(b.label));
+}
+
+function TagLevelBars({ rows }) {
+  const [expanded, setExpanded] = useState(null);
+  return <div className="tag-level-list" aria-label="Tag levels">
+    {rows.map((row) => <div className="tag-level-row" key={row.key} style={{ "--tag-color": row.color }}>
+      <button className="tag-level-toggle" type="button" aria-expanded={expanded === row.key}
+        onClick={() => setExpanded(expanded === row.key ? null : row.key)}>
+        <span className="tag-level-name">&gt; {row.label}</span>
+        <span className="tag-level-number">lv.{String(row.level).padStart(2, "0")}</span>
+        <span className="tag-level-track" aria-hidden="true">{Array.from({ length: 10 }, (_, i) =>
+          <span className="tag-level-cell" key={i}><span style={{ "--fill": `${Math.max(0, Math.min(100, row.pct * 10 - i * 100))}%`, "--delay": `${i * 45}ms` }} /></span>)}</span>
+        <span className="tag-level-pct">{Math.floor(row.pct)}%</span>
+        {row.week !== null && <span className="tag-level-week">+{row.week}/7d</span>}
+      </button>
+      {expanded === row.key && <div className="tag-level-detail">{row.xp} total XP · {row.span - row.into} XP to next level</div>}
+    </div>)}
+  </div>;
+}
+
 function QuestView({ habits, setHabits, rewards, setRewards, tagCtl, coins = 0, spend,
                      inventory = [], setInventory, penaltyLedger = [] }) {
   const ledger = penaltyLedger;
@@ -1445,6 +1484,14 @@ function QuestView({ habits, setHabits, rewards, setRewards, tagCtl, coins = 0, 
   const [areaFilter, setAreaFilter] = useState("all");
   const [showTagEditor, setShowTagEditor] = useState(false);
   const [pickedAxis, setPickedAxis] = useState(null);
+  const [tagView, setTagView] = useState(() => {
+    try { return localStorage.getItem("tasksh.tags.view.v1") === "bars" ? "bars" : "radar"; }
+    catch { return "radar"; }
+  });
+  const chooseTagView = (view) => {
+    setTagView(view);
+    try { localStorage.setItem("tasksh.tags.view.v1", view); } catch {}
+  };
   const [historyFor, setHistoryFor] = useState(null);
   const totalXP = useMemo(() => computeTotalXP(habits, inventory), [habits, inventory]);
   // v41: rewards are paid for in COINS, not XP.
@@ -1574,7 +1621,10 @@ function QuestView({ habits, setHabits, rewards, setRewards, tagCtl, coins = 0, 
     penalty: tagPenaltyTotal(t.key, ledger),
     pick: (h) => habitTags(h, tags).includes(t.key),
     daily: (inventory || []).filter((x) => dailyTags(x, tags).includes(t.key)),
-  })), [tags, habits, inventory]);
+  })), [tags, habits, inventory, ledger]);
+
+  const tagRows = useMemo(() => tagLevelRows(tags, habits, inventory, ledger,
+    getISTDateString(0), getISTDateString(-6)), [tags, habits, inventory, ledger]);
 
   /** Which axis is carrying the week and which one is being neglected.
    *
@@ -1690,10 +1740,12 @@ function QuestView({ habits, setHabits, rewards, setRewards, tagCtl, coins = 0, 
       <div className="radar-card">
         <div className="radar-controls">
           <div className="radar-mode">
-            <span className="radar-count">{tags.length} tag{tags.length === 1 ? "" : "s"}</span>
+            <button type="button" className={tagView === "radar" ? "active" : ""} aria-pressed={tagView === "radar"} onClick={() => chooseTagView("radar")}>[ radar ]</button>
+            <button type="button" className={tagView === "bars" ? "active" : ""} aria-pressed={tagView === "bars"} onClick={() => chooseTagView("bars")}>[ bars ]</button>
           </div>
           <button className="radar-edit" onClick={() => setShowTagEditor(true)}>edit tags</button>
         </div>
+        {tagView === "bars" ? <TagLevelBars rows={tagRows} /> : <>
         <RadarChart
           axes={areaAxes}
           size={252}
@@ -1736,6 +1788,7 @@ function QuestView({ habits, setHabits, rewards, setRewards, tagCtl, coins = 0, 
             and level but {untaggedDaily === 1 ? "lands" : "land"} on no axis. Tag {untaggedDaily === 1 ? "it" : "them"} on the TASKS tab.
           </div>
         )}
+        </>}
       </div>
 
       {(earnedXP > 0 || lostXP > 0) && (
