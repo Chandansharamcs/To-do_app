@@ -27,6 +27,16 @@ import { nativeShell } from "./quest.jsx";
 
 const UPDATE_LOG = [
   {
+    version: "5.43.0",
+    date: "2026-10-20",
+    title: "pixel terminal widgets",
+    items: [
+      "shop: free pixel terminal widget plus amber, violet and monochrome designs",
+      "choose routines and quests, IST clock, best streak, seven-day activity or level and XP",
+      "the Quest TAGS card has a persistent radar / level-bars switch",
+    ],
+  },
+  {
     version: "5.42.0",
     date: "2026-12-17",
     title: "alarms that take over",

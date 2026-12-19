@@ -5,11 +5,15 @@
 //        scene (animated SVG ambience over the app), boot (launch animation).
 // Every slot has a free default, so nothing is ever "unset".
 
-export const SLOTS = ["card", "nav", "head", "scene", "boot"];
-export const SLOT_LABEL = { card: "cards", nav: "nav bars", head: "headers", scene: "scenes", boot: "boot screens" };
-export const DEFAULT_EQUIP = { card: "fresh", nav: "fresh", head: "fresh", scene: "none", boot: "off" };
+export const SLOTS = ["card", "nav", "head", "scene", "boot", "widget"];
+export const SLOT_LABEL = { card: "cards", nav: "nav bars", head: "headers", scene: "scenes", boot: "boot screens", widget: "widgets" };
+export const DEFAULT_EQUIP = { card: "fresh", nav: "fresh", head: "fresh", scene: "none", boot: "off", widget: "terminal" };
 
 export const SKINS = [
+  { slot: "widget", id: "terminal", name: "Pixel terminal", blurb: "dark screen, square frame and mint pixels", price: 0 },
+  { slot: "widget", id: "amber", name: "Amber monitor", blurb: "warm amber on a dark pixel display", price: 180 },
+  { slot: "widget", id: "violet", name: "Violet arcade", blurb: "violet pixel frame on midnight", price: 220 },
+  { slot: "widget", id: "phosphor", name: "Monochrome", blurb: "white phosphor and charcoal pixels", price: 160 },
   // cards
   { slot: "card", id: "fresh",    name: "Fresh",     blurb: "the new default: soft corners, hairline glow", price: 0 },
   { slot: "card", id: "classic",  name: "Classic",   blurb: "the original flat look", price: 0 },

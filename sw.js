@@ -1,5 +1,4 @@
-const CACHE = "tasksh-v96";
-// Refresh the cached shell for the tag-level view.
+const CACHE = "tasksh-v97";
 const ASSETS = [
   "./",
   "./index.html",

@@ -189,10 +189,11 @@ t("the model carries the numbers the widget prints", () => {
 
 // ------------------------------------------------------------ structure ----
 t("the app pushes a model on every routine change and drains the queue", () => {
-  assert.match(SRC, /pushWidgetModel\(widgetModel\(routines, Date\.now\(\), widgetQuests\(/);
+  assert.match(SRC, /widgetModel\(routines, Date\.now\(\), widgetQuests\(/);
+  assert.match(SRC, /pushWidgetModel\(model\)/);
   // the effect must re-run for the board too, or a ticked quest never reaches
   // the widget; and it is declared after `daily` to avoid a dead-zone crash
-  assert.match(SRC, /\}, \[routines, daily, inventory\]\);/);
+  assert.match(SRC, /\}, \[routines, daily, inventory, habits, totalXP, currentLevel, widgetShop, widgetSettings\]\);/);
   assert.match(SRC, /if \(!n \|\| !n\.takeWidgetActions\) return;/);
   assert.match(SRC, /const stop = n\.onResume\(\(\) => \{ settleNight\(\); drainWidgetActions\(\); \}\);/);
 });

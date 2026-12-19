@@ -228,6 +228,7 @@ function useTheme(level) {
     const btn = shop.btn && ownsButton(shop, shop.btn) ? shop.btn : (theme.btn || "flat");
     applyTheme(theme, btn);
     try { localStorage.setItem(STORAGE_KEY_THEME, theme.id); } catch {}
+    window.dispatchEvent(new Event("tasksh-theme-applied"));
   }, [theme, shop]);
 
   useEffect(() => { applyTimePhase(phase); }, [phase]);

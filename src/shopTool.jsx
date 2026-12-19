@@ -1,6 +1,8 @@
+import { useWidgetSettings } from "./widgetSettings.jsx";
+import { WIDGET_VIEWS } from "./lib/widgetSettings.mjs";
 import { readCoinLog, summarise } from "./lib/coinlog.mjs";
 import { istParts } from "./lib/ist.mjs";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { sound } from "./sound.jsx";
 import { useShop, purchase } from "./shopState.jsx";
 import { BUNDLES, SKINS, SLOTS, SLOT_LABEL, bundleEntries, bundleValue, resolveSkins, skinKey, ownsSkin } from "./lib/skins.mjs";
@@ -23,7 +25,7 @@ function CoinHistory({ coins }) {
   );
 }
 
-const TABS = [["freezes", "freezes"], ["bundles", "cosy sets"], ["look", "look"], ["themes", "theme sets"], ["buttons", "buttons"], ["history", "history"]];
+const TABS = [["freezes", "freezes"], ["bundles", "cosy sets"], ["look", "look"], ["widgets", "widgets"], ["themes", "theme sets"], ["buttons", "buttons"], ["history", "history"]];
 
 /** A live mock of a theme/button style, scoped with inline custom properties so
  *  it never touches the real app's colours. */
@@ -76,7 +78,7 @@ function LookTab({ shop, coins, spend, update, say }) {
   const tryIt = (slot, id) => { window.dispatchEvent(new CustomEvent("tasksh-skin-preview", { detail: { [slot]: id } })); sound.click(); say("previewing for 10 seconds"); };
   return (
     <div className="look">
-      {SLOTS.map((slot) => (
+      {SLOTS.filter((slot) => slot !== "widget").map((slot) => (
         <div key={slot} className="look-slot">
           <div className="shop-hint">{SLOT_LABEL[slot]}</div>
           <div className="look-grid">
@@ -124,6 +126,29 @@ function BundlesTab({ shop, coins, spend, update, say }) {
   );
 }
 
+function WidgetTab({ shop, coins, spend, update, say }) {
+  const [settings, setSettings] = useWidgetSettings();
+  const selected = resolveSkins(shop).widget;
+  return <div className="look">
+    <div className="shop-hint">Android home-screen widget · the same choices apply to all placed widgets. Open the app to sync updates.</div>
+    <label className="widget-settings-label">widget shows
+      <select aria-label="Widget content" value={settings.view} onChange={(e) => setSettings({ view: e.target.value })}>
+        {WIDGET_VIEWS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>
+    <div className="shop-hint">calendar marks days with any completed routine, quest or daily task; streak shows your best current individual streak.</div>
+    <div className="look-grid">{SKINS.filter((x) => x.slot === "widget").map((x) => {
+      const own = ownsSkin(shop, "widget", x.id), on = selected === x.id;
+      return <div className={`look-item ${on ? "on" : ""}`} key={x.id}>
+        <div className={`widget-shop-preview widget-preview-${x.id}`} aria-hidden="true">&gt; tasks.sh<br/>12:45 <small>MON 12</small><br/>▰ ▰ ▰ ▱ ▱</div>
+        <b>{x.name}</b><span>{x.blurb}</span>
+        {own ? <button type="button" className="shop-btn" disabled={on} onClick={() => { update((s) => ({ ...s, equip: { ...s.equip, widget: x.id } })); say("widget design applied"); }}>{on ? "in use" : "use"}</button>
+          : <BuyButton item={{ ...x, kind: "skin" }} shop={shop} coins={coins} spend={spend} update={update} say={say} />}
+      </div>;
+    })}</div>
+  </div>;
+}
+
 function ShopTool({ coins = 0, spend = () => {} }) {
   const [tab, setTab] = useState("freezes");
   const [msg, setMsg] = useState("");
@@ -132,8 +157,15 @@ function ShopTool({ coins = 0, spend = () => {} }) {
   const equipTheme = (id) => { window.dispatchEvent(new CustomEvent("tasksh-set-theme", { detail: id })); sound.success(); say("theme applied"); };
   const equipBtn = (id) => { update((s) => ({ ...s, btn: id === "flat" ? "" : id })); sound.click(); say(id === "flat" ? "buttons follow the theme again" : "button style applied"); };
   const activeBtn = shop.btn || "";
-  let activeTheme = "";
-  try { activeTheme = localStorage.getItem("tasksh.theme.v1") || ""; } catch {}
+  const [activeTheme, setActiveTheme] = useState(() => {
+    try { return localStorage.getItem("tasksh.theme.v1") || ""; } catch { return ""; }
+  });
+  useEffect(() => {
+    const sync = () => { try { setActiveTheme(localStorage.getItem("tasksh.theme.v1") || ""); } catch {} };
+    window.addEventListener("tasksh-theme-applied", sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener("tasksh-theme-applied", sync); window.removeEventListener("storage", sync); };
+  }, []);
 
   return (
     <div className="rem-wrap" role="region" aria-label="shop">
@@ -147,6 +179,8 @@ function ShopTool({ coins = 0, spend = () => {} }) {
           <button key={id} type="button" role="tab" aria-selected={tab === id} className="shop-tab" onClick={() => { setTab(id); setMsg(""); sound.click(); }}>{label}</button>
         ))}
       </div>
+
+      {tab === "widgets" && <WidgetTab shop={shop} coins={coins} spend={spend} update={update} say={say} />}
 
       {tab === "freezes" && (
         <>

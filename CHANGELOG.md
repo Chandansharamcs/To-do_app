@@ -24,6 +24,7 @@ later the *why* is the only part that still matters.
 
 | Ver | Date | Headline |
 |---|---|---|
+| **`v97`** | 2026-10-20 | **5.43.0** | pixel terminal widgets, shop designs and selectable content — see CHANGES-v97.md |
 | **`v96`** | 2026-12-17 | **5.42.0** | full-screen gradient alarm with constant ring, redesigned widget — see CHANGES-v96.md |
 | **`v95`** | 2026-12-12 | **5.41.0** | fresh default look, skins shop (cards, nav, headers, scenes, boot), cosy themes and sets — see CHANGES-v95.md |
 | **`v94`** | 2026-12-12 | **5.40.0** | native reminder alarms, today brief, budgets, focus, goals, share card, import — see CHANGES-v94.md |

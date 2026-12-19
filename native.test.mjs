@@ -163,7 +163,8 @@ t("the tick is hidden only while there is no model, and every tap has a target",
   // v88: hidden in exactly two places, and both are honest -- no model to
   // complete against, or no routine left to complete.
   const gones = (p.match(/setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/g) || []).length;
-  assert.equal(gones, 2, `the tick can disappear ${gones} times, expected stale + day-over`);
+  assert.equal(gones, 3, `the tick can disappear ${gones} times, expected stale + day-over + alternate views`);
+  assert.match(p, /private static void renderAlternative[\s\S]*?setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/);
   const stale = p.slice(p.indexOf("if (m == null || !fresh(m))"), p.indexOf("long now = System.currentTimeMillis();"));
   assert.match(stale, /setViewVisibility\(R\.id\.widget_tick, View\.GONE\)/, "the stale branch is one");
   const rest = p.slice(p.indexOf("long now = System.currentTimeMillis();"));
@@ -191,15 +192,15 @@ t("the widget shows four things and nothing else", () => {
   assert.ok(!/widget_sub/.test(j), "the old sub line is back");
 });
 
-t("the widget is a dark gradient with light text, in three state colours", () => {
+t("widget skins are opaque square terminal panels with readable text", () => {
   const R = "android/app/src/main/res/";
-  for (const n of ["widget_bg", "widget_bg_done", "widget_bg_idle"]) {
+  for (const n of ["widget_bg", "widget_bg_amber", "widget_bg_violet", "widget_bg_mono"]) {
     const bg = read(`${R}drawable/${n}.xml`);
-    assert.match(bg, /android:centerColor/, n);
-    assert.match(bg, /<stroke/, n);
+    assert.match(bg, /<solid/, n); assert.match(bg, /<stroke/, n);
+    assert.match(bg, /android:radius="0dp"/, n); assert.ok(!/<gradient/.test(bg), n);
   }
   const l = read(R + "layout/widget_routine.xml");
-  assert.match(l, /android:id="@\+id\/widget_label"[\s\S]*?android:textColor="#FFFFFFFF"/);
+  assert.match(l, /android:fontFamily="monospace"/);
   assert.match(l, /widget_quest_row/);
 });
 

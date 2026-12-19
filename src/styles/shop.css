@@ -147,3 +147,11 @@
 @media (prefers-reduced-motion: reduce) { .alarm-screen, .alarm-orb, .alarm-title { animation: none; } }
 .rem-alarmcfg { display: grid; gap: 6px; margin: 10px 0; padding: 10px; border: var(--border-w,1px) solid var(--border,var(--accent)); border-radius: var(--r-card); }
 .rem-alarmcfg label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text); }
+.widget-settings-label { display: grid; gap: 6px; color: var(--text); font: 12px var(--font-mono); }
+.widget-settings-label select { min-width: 0; width: 100%; padding: 9px; color: var(--text); background: var(--panel); border: 1px solid var(--border); font: inherit; }
+.widget-shop-preview { background: #0b1211; color: #71f5cf; border: 2px solid #4bb899; font: 11px/1.6 var(--font-mono); padding: 8px; margin-bottom: 4px; }
+.widget-preview-amber { background: #151008; color: #ffbf66; border-color: #b57635; }
+.widget-preview-violet { background: #100d1c; color: #d0a4ff; border-color: #8860bb; }
+.widget-shop-preview small { font-size: 9px; }
+
+.widget-preview-phosphor { background: #111111; color: #ededed; border-color: #929292; }

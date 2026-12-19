@@ -1,3 +1,6 @@
+import { useWidgetSettings } from "./widgetSettings.jsx";
+import { widgetSummary } from "./lib/widgetSettings.mjs";
+import { resolveSkins } from "./lib/skins.mjs";
 import { parseQuickAdd } from "./lib/nlparse.mjs";
 import APP_CSS from "./styles/app.css";
 import BUTTONS_CSS from "./styles/buttons.css";
@@ -364,9 +367,7 @@ function TodoApp() {
   // quest board. Declared here, after `daily`, because the dependency array is
   // evaluated during render -- above the declaration it is a temporal dead zone
   // crash, not a warning.
-  useEffect(() => {
-    pushWidgetModel(widgetModel(routines, Date.now(), widgetQuests(daily, inventory, getISTDateString(0))));
-  }, [routines, daily, inventory]);
+
 
 
   // Keep the day's drawn board so tomorrow's night can judge it. Records only
@@ -534,8 +535,16 @@ function TodoApp() {
   const [showThemes, setShowThemes] = useState(false);
   const remEngine = useReminderEngine();
   useAlarmSources(routines);
-  useShopEngine();
+  const widgetShop = useShopEngine();
+  const [widgetSettings] = useWidgetSettings();
   const skins = useSkinApply();
+  useEffect(() => {
+    const today = getISTDateString(0);
+    const model = widgetModel(routines, Date.now(), widgetQuests(daily, inventory, today));
+    model.widget = { view: widgetSettings.view, design: resolveSkins(widgetShop).widget,
+      summary: widgetSummary({ routines, habits, inventory, today, totalXP, level: currentLevel, protectedDays: widgetShop.protectedDays }) };
+    pushWidgetModel(model);
+  }, [routines, daily, inventory, habits, totalXP, currentLevel, widgetShop, widgetSettings]);
 
   // Sync the schedule whenever it changes, regardless of the notification
   // toggle. Push was the original reason this existed, but the home-screen

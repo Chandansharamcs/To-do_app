@@ -151,6 +151,19 @@ public class WidgetProvider extends AppWidgetProvider {
         try { if (raw != null) m = new JSONObject(raw); } catch (Exception e) { m = null; }
 
         v.setOnClickPendingIntent(R.id.widget_root, openApp(context));
+        JSONObject settings = m == null ? null : m.optJSONObject("widget");
+        String design = settings == null ? "terminal" : settings.optString("design", "terminal");
+        String view = settings == null ? "routines" : settings.optString("view", "routines");
+        int bg = widgetBackground(design);
+        int accent = android.graphics.Color.parseColor("amber".equals(design) ? "#FFFFBF66" : "violet".equals(design) ? "#FFD0A4FF" : "phosphor".equals(design) ? "#FFEDEDED" : "#FF71F5CF");
+        v.setInt(R.id.widget_root, "setBackgroundResource", bg);
+        v.setTextColor(R.id.widget_state, accent);
+        v.setTextColor(R.id.widget_count, accent);
+        v.setTextColor(R.id.widget_date, accent);
+        if ("clock".equals(view)) {
+            renderAlternative(v, view, settings, System.currentTimeMillis());
+            return v;
+        }
 
         if (m == null || !fresh(m)) {
             // one honest line, and the panel opens the app. A tick that cannot
@@ -164,11 +177,15 @@ public class WidgetProvider extends AppWidgetProvider {
             v.setViewVisibility(R.id.widget_tick, View.GONE);
             v.setViewVisibility(R.id.widget_quest_row, View.GONE);
             v.setTextViewText(R.id.widget_date, "");
-            v.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_idle);
+            v.setInt(R.id.widget_root, "setBackgroundResource", bg);
             return v;
         }
 
         long now = System.currentTimeMillis();
+        if (!"routines".equals(view) && settings != null && settings.optJSONObject("summary") != null) {
+            renderAlternative(v, view, settings, now);
+            return v;
+        }
         JSONObject live = liveState(m, now);
         if (live != null) m = live;
 
@@ -254,9 +271,6 @@ public class WidgetProvider extends AppWidgetProvider {
 
         // ---- v95.1: header date, state colour, quest row -----------------
         v.setTextViewText(R.id.widget_date, headerDate(now));
-        int bg = R.drawable.widget_bg;
-        if ("empty".equals(state) || total == 0) bg = R.drawable.widget_bg_idle;
-        else if (next == null) bg = R.drawable.widget_bg_done;
         v.setInt(R.id.widget_root, "setBackgroundResource", bg);
 
         JSONArray quests = m.optJSONArray("quests");
@@ -291,6 +305,55 @@ public class WidgetProvider extends AppWidgetProvider {
             }
         }
         return v;
+    }
+
+    private static int widgetBackground(String design) {
+        if ("phosphor".equals(design)) return R.drawable.widget_bg_mono;
+        if ("amber".equals(design)) return R.drawable.widget_bg_amber;
+        if ("violet".equals(design)) return R.drawable.widget_bg_violet;
+        return R.drawable.widget_bg;
+    }
+
+    /** Other views use only the app's actual snapshot; the clock ticks natively. */
+    private static void renderAlternative(RemoteViews v, String view, JSONObject settings, long now) {
+        v.setTextViewText(R.id.widget_date, headerDate(now));
+        v.setTextViewText(R.id.widget_count, "tasks.sh");
+        v.setViewVisibility(R.id.widget_tick, View.GONE);
+        v.setViewVisibility(R.id.widget_quest_row, View.GONE);
+        v.setViewVisibility(R.id.widget_progress, View.GONE);
+        v.setTextViewText(R.id.widget_after, "");
+        JSONObject summary = settings == null ? null : settings.optJSONObject("summary");
+        if ("clock".equals(view)) {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kolkata"));
+            v.setTextViewText(R.id.widget_state, "> clock / IST");
+            v.setTextViewText(R.id.widget_label, f.format(new java.util.Date(now)));
+            v.setTextViewText(R.id.widget_meta, "tap to open tasks.sh");
+        } else if ("streak".equals(view) && summary != null) {
+            v.setTextViewText(R.id.widget_state, "> best current streak");
+            int days = summary.optInt("bestStreak", 0);
+            v.setTextViewText(R.id.widget_label, days + (days == 1 ? " day" : " days"));
+            v.setTextViewText(R.id.widget_meta, "best individual routine, quest or daily");
+        } else if ("calendar".equals(view) && summary != null) {
+            v.setTextViewText(R.id.widget_state, "> activity / last 7 days");
+            JSONArray days = summary.optJSONArray("days");
+            StringBuilder marks = new StringBuilder();
+            StringBuilder dates = new StringBuilder();
+            if (days != null) for (int i = 0; i < days.length(); i++) {
+                JSONObject d = days.optJSONObject(i); if (d == null) continue;
+                if (marks.length() > 0) { marks.append("  "); dates.append(" "); }
+                marks.append(d.optBoolean("done", false) ? "■" : "□");
+                String date = d.optString("date", ""); dates.append(date.length() >= 10 ? date.substring(8) : "--");
+            }
+            v.setTextViewText(R.id.widget_label, marks.toString());
+            v.setTextViewText(R.id.widget_meta, dates.toString());
+            v.setTextViewText(R.id.widget_after, "■ completed  □ no activity");
+        } else if (summary != null) {
+            v.setTextViewText(R.id.widget_state, "> stats / snapshot");
+            v.setTextViewText(R.id.widget_label, "LV " + summary.optInt("level", 1));
+            v.setTextViewText(R.id.widget_meta, summary.optInt("totalXP", 0) + " total XP");
+            v.setTextViewText(R.id.widget_after, "best streak " + summary.optInt("bestStreak", 0) + " days");
+        }
     }
 
     /** "WED 17 DEC" in IST. */
